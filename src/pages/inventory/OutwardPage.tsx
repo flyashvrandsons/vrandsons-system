@@ -47,8 +47,8 @@ export const OutwardPage: React.FC = () => {
   const [partyId, setPartyId] = useState('');
   const [deliveryAddressId, setDeliveryAddressId] = useState<string>('');
   const [productId, setProductId] = useState('');
-  const [quantity, setQuantity] = useState<number>(5000);
-  const [sellingRate, setSellingRate] = useState<number>(8);
+  const [quantity, setQuantity] = useState<number>(0);
+  const [sellingRate, setSellingRate] = useState<number>(0);
   const [rateUnit, setRateUnit] = useState<SalesRateUnit>('Per Brick');
   const [discount, setDiscount] = useState<number>(0);
   const [additionalCharges, setAdditionalCharges] = useState<number>(0);

@@ -53,9 +53,9 @@ export const InwardPage: React.FC = () => {
   const [date, setDate] = useState(getTodayISO());
   const [partyId, setPartyId] = useState('');
   const [rawMaterialId, setRawMaterialId] = useState('');
-  const [quantity, setQuantity] = useState<number>(10);
+  const [quantity, setQuantity] = useState<number>(0);
   const [unit, setUnit] = useState<WeightUnit>('TON');
-  const [purchaseRate, setPurchaseRate] = useState<number>(900);
+  const [purchaseRate, setPurchaseRate] = useState<number>(0);
   const [rateUnit, setRateUnit] = useState<PurchaseRateUnit>('Per TON');
   const [discount, setDiscount] = useState<number>(0);
   const [freightCharges, setFreightCharges] = useState<number>(0);

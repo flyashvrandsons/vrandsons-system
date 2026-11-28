@@ -21,8 +21,8 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ showEntryInitial
     `KILN-${new Date().toISOString().slice(5, 7)}-${state.productionTransactions.length + 1}`
   );
   const [productId, setProductId] = useState(state.products[0]?.id || '');
-  const [totalManufactured, setTotalManufactured] = useState<number>(10000);
-  const [perfectlyReadyBricks, setPerfectlyReadyBricks] = useState<number>(9700);
+  const [totalManufactured, setTotalManufactured] = useState<number>(0);
+  const [perfectlyReadyBricks, setPerfectlyReadyBricks] = useState<number>(0);
   const [remarks, setRemarks] = useState('');
 
   const damagedBricks = Math.max(0, (Number(totalManufactured) || 0) - (Number(perfectlyReadyBricks) || 0));
@@ -33,8 +33,8 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ showEntryInitial
     setDate(getTodayISO());
     setBatchNumber(`BATCH-${String(state.productionTransactions.length + 1).padStart(3, '0')}`);
     setProductId(state.products[0]?.id || '');
-    setTotalManufactured(10000);
-    setPerfectlyReadyBricks(9700);
+    setTotalManufactured(0);
+    setPerfectlyReadyBricks(0);
     setRemarks('');
   };
 
