@@ -132,6 +132,13 @@ const NAV_GROUPS: NavGroup[] = [
   { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" />, to: '/settings' },
 ];
 
+let globalSidebarScroll = 0;
+try {
+  globalSidebarScroll = parseInt(sessionStorage.getItem('erp_sidebar_scroll') || '0', 10);
+} catch {
+  // Ignore
+}
+
 interface SidebarContentProps {
   collapsed: boolean;
   setCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
@@ -145,6 +152,7 @@ interface SidebarContentProps {
   state: string;
   navRef?: React.Ref<HTMLElement>;
   onNavScroll?: (e: React.UIEvent<HTMLElement>) => void;
+  onNavClick?: () => void;
 }
 
 const SidebarContent: React.FC<SidebarContentProps> = React.memo(({
@@ -160,6 +168,7 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(({
   state,
   navRef,
   onNavScroll,
+  onNavClick,
 }) => (
   <div className="flex flex-col h-full bg-white border-r border-slate-200/80">
     {/* Brand */}
@@ -207,7 +216,11 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(({
               key={group.id}
               to={group.to}
               end={group.to === '/'}
-              onClick={() => setMobileOpen(false)}
+              preventScrollReset
+              onClick={() => {
+                onNavClick?.();
+                setMobileOpen(false);
+              }}
               className={({ isActive }) =>
                 `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
                   isActive
@@ -257,7 +270,11 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(({
                     key={child.to}
                     to={child.to}
                     end
-                    onClick={() => setMobileOpen(false)}
+                    preventScrollReset
+                    onClick={() => {
+                      onNavClick?.();
+                      setMobileOpen(false);
+                    }}
                     className={({ isActive }) =>
                       `block px-3 py-1.5 rounded-lg text-[13px] transition-all ${
                         isActive
@@ -299,29 +316,70 @@ export const AppLayout: React.FC = () => {
   const location = useLocation();
 
   const desktopNavRef = useRef<HTMLElement>(null);
-  const scrollPosRef = useRef<number>(0);
 
   const handleNavScroll = (e: React.UIEvent<HTMLElement>) => {
-    scrollPosRef.current = e.currentTarget.scrollTop;
+    const top = e.currentTarget.scrollTop;
+    globalSidebarScroll = top;
+    sessionStorage.setItem('erp_sidebar_scroll', String(top));
+  };
+
+  const handleNavClick = () => {
+    if (desktopNavRef.current) {
+      const top = desktopNavRef.current.scrollTop;
+      globalSidebarScroll = top;
+      sessionStorage.setItem('erp_sidebar_scroll', String(top));
+    }
   };
 
   useLayoutEffect(() => {
-    if (desktopNavRef.current) {
-      desktopNavRef.current.scrollTop = scrollPosRef.current;
-    }
+    const restoreScroll = () => {
+      const saved = globalSidebarScroll || parseInt(sessionStorage.getItem('erp_sidebar_scroll') || '0', 10);
+      if (desktopNavRef.current && saved > 0) {
+        desktopNavRef.current.scrollTop = saved;
+      }
+    };
+
+    restoreScroll();
+    const rafId = requestAnimationFrame(restoreScroll);
+    const timer = setTimeout(restoreScroll, 60);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearTimeout(timer);
+    };
   }, [location.pathname]);
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
-    inventory: true,
-    production: false,
-    parties: true,
-    purchases: false,
-    sales: false,
-    accounts: true,
-    vehicles: false,
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
+    try {
+      const saved = localStorage.getItem('erp_sidebar_open_groups');
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // Ignore
+    }
+    return {
+      inventory: true,
+      production: false,
+      parties: true,
+      purchases: true,
+      sales: true,
+      accounts: true,
+      vehicles: false,
+    };
   });
+
+  // Keep parent group open once a route inside it is visited
+  useLayoutEffect(() => {
+    const activeGroup = NAV_GROUPS.find((g) => g.children?.some((c) => c.to === location.pathname));
+    if (activeGroup && !openGroups[activeGroup.id]) {
+      setOpenGroups((prev) => {
+        const next = { ...prev, [activeGroup.id]: true };
+        localStorage.setItem('erp_sidebar_open_groups', JSON.stringify(next));
+        return next;
+      });
+    }
+  }, [location.pathname]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
@@ -331,10 +389,18 @@ export const AppLayout: React.FC = () => {
   const toggleGroup = (id: string) => {
     if (collapsed) {
       setCollapsed(false);
-      setOpenGroups((prev) => ({ ...prev, [id]: true }));
+      setOpenGroups((prev) => {
+        const next = { ...prev, [id]: true };
+        localStorage.setItem('erp_sidebar_open_groups', JSON.stringify(next));
+        return next;
+      });
       return;
     }
-    setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
+    setOpenGroups((prev) => {
+      const next = { ...prev, [id]: !prev[id] };
+      localStorage.setItem('erp_sidebar_open_groups', JSON.stringify(next));
+      return next;
+    });
   };
 
   // Live alerts for notifications
@@ -483,6 +549,7 @@ export const AppLayout: React.FC = () => {
           state={state.settings.state}
           navRef={desktopNavRef}
           onNavScroll={handleNavScroll}
+          onNavClick={handleNavClick}
         />
       </aside>
 
