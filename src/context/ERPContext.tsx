@@ -42,6 +42,24 @@ import {
   getSalesInvoiceFinancials,
   round2,
 } from '../utils/calculations';
+import {
+  loadERPStateFromSupabase,
+  upsertCompanyInSupabase,
+  upsertPartyInSupabase,
+  upsertPartyAddressInSupabase,
+  upsertRawMaterialInSupabase,
+  upsertProductInSupabase,
+  upsertVehicleInSupabase,
+  upsertInwardAndBillInSupabase,
+  upsertProductionInSupabase,
+  upsertOutwardAndInvoiceInSupabase,
+  upsertCustomerPaymentInSupabase,
+  upsertSupplierPaymentInSupabase,
+  upsertVehicleExpenseInSupabase,
+  upsertAdjustmentInSupabase,
+  deleteRecordFromSupabase,
+} from '../services/supabaseService';
+import { isSupabaseConfigured } from '../lib/supabase';
 
 const STORAGE_KEY = 'ankur_brick_erp_clean_v1';
 
@@ -213,6 +231,22 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [state]);
 
+  useEffect(() => {
+    async function initFromSupabase() {
+      if (isSupabaseConfigured) {
+        const remote = await loadERPStateFromSupabase();
+        if (remote) {
+          setState((prev) => ({
+            ...prev,
+            ...remote,
+            settings: remote.settings || prev.settings,
+          }));
+        }
+      }
+    }
+    initFromSupabase();
+  }, []);
+
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
@@ -256,15 +290,18 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: new Date().toISOString().slice(0, 10),
     };
     setState((prev) => ({ ...prev, companies: [company, ...prev.companies] }));
+    upsertCompanyInSupabase(company);
     addToast({ type: 'success', title: 'Company added', description: company.name });
     return company;
   };
 
   const updateCompany = (id: string, data: Partial<Company>) => {
-    setState((prev) => ({
-      ...prev,
-      companies: prev.companies.map((c) => (c.id === id ? { ...c, ...data } : c)),
-    }));
+    setState((prev) => {
+      const updated = prev.companies.map((c) => (c.id === id ? { ...c, ...data } : c));
+      const target = updated.find((c) => c.id === id);
+      if (target) upsertCompanyInSupabase(target);
+      return { ...prev, companies: updated };
+    });
     addToast({ type: 'success', title: 'Company updated' });
   };
 
@@ -279,6 +316,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
     setState((prev) => ({ ...prev, companies: prev.companies.filter((c) => c.id !== id) }));
+    deleteRecordFromSupabase('companies', id);
     addToast({ type: 'success', title: 'Company deleted' });
     return true;
   };
@@ -298,15 +336,18 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     void partyCode;
     setState((prev) => ({ ...prev, parties: [party, ...prev.parties] }));
+    upsertPartyInSupabase(party);
     addToast({ type: 'success', title: 'Party saved', description: `${party.partyName} (${party.type})` });
     return party;
   };
 
   const updateParty = (id: string, data: Partial<Party>) => {
-    setState((prev) => ({
-      ...prev,
-      parties: prev.parties.map((p) => (p.id === id ? { ...p, ...data } : p)),
-    }));
+    setState((prev) => {
+      const updated = prev.parties.map((p) => (p.id === id ? { ...p, ...data } : p));
+      const target = updated.find((p) => p.id === id);
+      if (target) upsertPartyInSupabase(target);
+      return { ...prev, parties: updated };
+    });
     addToast({ type: 'success', title: 'Party updated' });
   };
 
@@ -330,25 +371,29 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       parties: prev.parties.filter((p) => p.id !== id),
       partyAddresses: prev.partyAddresses.filter((a) => a.partyId !== id),
     }));
+    deleteRecordFromSupabase('parties', id);
     addToast({ type: 'success', title: 'Party deleted' });
     return true;
   };
 
   const addAddress = (data: Omit<PartyAddress, 'id'>): PartyAddress => {
     const addr: PartyAddress = { ...data, id: generateId('addr') };
+    const existingForParty = state.partyAddresses.filter((a) => a.partyId === data.partyId);
+    const shouldBeDefault = data.isDefault || existingForParty.length === 0;
+    const finalAddr = { ...addr, isDefault: shouldBeDefault };
+
     setState((prev) => {
-      const existingForParty = prev.partyAddresses.filter((a) => a.partyId === data.partyId);
-      const shouldBeDefault = data.isDefault || existingForParty.length === 0;
       const updated = prev.partyAddresses.map((a) =>
         a.partyId === data.partyId && shouldBeDefault ? { ...a, isDefault: false } : a
       );
       return {
         ...prev,
-        partyAddresses: [{ ...addr, isDefault: shouldBeDefault }, ...updated],
+        partyAddresses: [finalAddr, ...updated],
       };
     });
+    upsertPartyAddressInSupabase(finalAddr);
     addToast({ type: 'success', title: 'Address added' });
-    return addr;
+    return finalAddr;
   };
 
   const updateAddress = (id: string, data: Partial<PartyAddress>) => {
@@ -372,6 +417,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       partyAddresses: prev.partyAddresses.filter((a) => a.id !== id),
     }));
+    deleteRecordFromSupabase('party_addresses', id);
     addToast({ type: 'success', title: 'Address removed' });
   };
 
@@ -389,15 +435,18 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addRawMaterial = (data: Omit<RawMaterial, 'id'>): RawMaterial => {
     const item: RawMaterial = { ...data, id: generateId('rm') };
     setState((prev) => ({ ...prev, rawMaterials: [...prev.rawMaterials, item] }));
+    upsertRawMaterialInSupabase(item);
     addToast({ type: 'success', title: 'Raw material added', description: item.name });
     return item;
   };
 
   const updateRawMaterial = (id: string, data: Partial<RawMaterial>) => {
-    setState((prev) => ({
-      ...prev,
-      rawMaterials: prev.rawMaterials.map((m) => (m.id === id ? { ...m, ...data } : m)),
-    }));
+    setState((prev) => {
+      const updated = prev.rawMaterials.map((m) => (m.id === id ? { ...m, ...data } : m));
+      const target = updated.find((m) => m.id === id);
+      if (target) upsertRawMaterialInSupabase(target);
+      return { ...prev, rawMaterials: updated };
+    });
     addToast({ type: 'success', title: 'Raw material updated' });
   };
 
@@ -414,6 +463,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
     setState((prev) => ({ ...prev, rawMaterials: prev.rawMaterials.filter((m) => m.id !== id) }));
+    deleteRecordFromSupabase('raw_materials', id);
     addToast({ type: 'success', title: 'Raw material deleted' });
     return true;
   };
@@ -421,15 +471,18 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addProduct = (data: Omit<Product, 'id'>): Product => {
     const item: Product = { ...data, id: generateId('prd') };
     setState((prev) => ({ ...prev, products: [...prev.products, item] }));
+    upsertProductInSupabase(item);
     addToast({ type: 'success', title: 'Product added', description: item.name });
     return item;
   };
 
   const updateProduct = (id: string, data: Partial<Product>) => {
-    setState((prev) => ({
-      ...prev,
-      products: prev.products.map((p) => (p.id === id ? { ...p, ...data } : p)),
-    }));
+    setState((prev) => {
+      const updated = prev.products.map((p) => (p.id === id ? { ...p, ...data } : p));
+      const target = updated.find((p) => p.id === id);
+      if (target) upsertProductInSupabase(target);
+      return { ...prev, products: updated };
+    });
     addToast({ type: 'success', title: 'Product updated' });
   };
 
@@ -446,6 +499,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
     setState((prev) => ({ ...prev, products: prev.products.filter((p) => p.id !== id) }));
+    deleteRecordFromSupabase('products', id);
     addToast({ type: 'success', title: 'Product deleted' });
     return true;
   };
@@ -582,6 +636,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       purchaseBills: [bill, ...prev.purchaseBills],
       supplierPayments: newPayment ? [newPayment, ...prev.supplierPayments] : prev.supplierPayments,
     }));
+    upsertInwardAndBillInSupabase(inward, bill);
+    if (newPayment) upsertSupplierPaymentInSupabase(newPayment);
 
     addToast({
       type: 'success',
@@ -741,6 +797,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       inwardTransactions: prev.inwardTransactions.filter((i) => i.id !== inwardId),
       purchaseBills: prev.purchaseBills.filter((b) => b.id !== existingBill.id),
     }));
+    deleteRecordFromSupabase('inward_transactions', inwardId);
     addToast({ type: 'success', title: 'Inward & Purchase Bill deleted' });
     return true;
   };
@@ -808,6 +865,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       productionTransactions: [prod, ...prev.productionTransactions],
     }));
+    upsertProductionInSupabase(prod);
 
     addToast({
       type: 'success',
@@ -900,6 +958,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       productionTransactions: prev.productionTransactions.filter((p) => p.id !== id),
     }));
+    deleteRecordFromSupabase('production_transactions', id);
     addToast({ type: 'success', title: 'Production entry deleted' });
     return true;
   };
@@ -1044,6 +1103,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       salesInvoices: [invoice, ...prev.salesInvoices],
       customerPayments: newReceipt ? [newReceipt, ...prev.customerPayments] : prev.customerPayments,
     }));
+    upsertOutwardAndInvoiceInSupabase(outward, invoice);
+    if (newReceipt) upsertCustomerPaymentInSupabase(newReceipt);
 
     addToast({
       type: 'success',
@@ -1176,6 +1237,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       outwardTransactions: prev.outwardTransactions.filter((o) => o.id !== outwardId),
       salesInvoices: prev.salesInvoices.filter((i) => i.id !== existingInv.id),
     }));
+    deleteRecordFromSupabase('outward_transactions', outwardId);
     addToast({ type: 'success', title: 'Outward & Sales Invoice deleted' });
     return true;
   };
@@ -1222,6 +1284,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: new Date().toISOString().slice(0, 10),
     };
     setState((prev) => ({ ...prev, customerPayments: [payment, ...prev.customerPayments] }));
+    upsertCustomerPaymentInSupabase(payment);
     addToast({ type: 'success', title: 'Customer receipt recorded', description: receiptNumber });
     return true;
   };
@@ -1239,6 +1302,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       customerPayments: prev.customerPayments.map((p) => (p.id === id ? merged : p)),
     }));
+    upsertCustomerPaymentInSupabase(merged);
     addToast({ type: 'success', title: 'Customer receipt updated' });
     return true;
   };
@@ -1248,6 +1312,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       customerPayments: prev.customerPayments.filter((p) => p.id !== id),
     }));
+    deleteRecordFromSupabase('customer_payments', id);
     addToast({ type: 'success', title: 'Customer receipt deleted & balances recalculated' });
   };
 
@@ -1292,6 +1357,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: new Date().toISOString().slice(0, 10),
     };
     setState((prev) => ({ ...prev, supplierPayments: [payment, ...prev.supplierPayments] }));
+    upsertSupplierPaymentInSupabase(payment);
     addToast({ type: 'success', title: 'Supplier payment recorded', description: paymentNumber });
     return true;
   };
@@ -1309,6 +1375,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       supplierPayments: prev.supplierPayments.map((p) => (p.id === id ? merged : p)),
     }));
+    upsertSupplierPaymentInSupabase(merged);
     addToast({ type: 'success', title: 'Supplier payment updated' });
     return true;
   };
@@ -1318,6 +1385,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       supplierPayments: prev.supplierPayments.filter((p) => p.id !== id),
     }));
+    deleteRecordFromSupabase('supplier_payments', id);
     addToast({ type: 'success', title: 'Supplier payment deleted & balances recalculated' });
   };
 
@@ -1370,12 +1438,14 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     setState((prev) => ({ ...prev, adjustments: [note, ...prev.adjustments] }));
+    upsertAdjustmentInSupabase(note);
     addToast({ type: 'success', title: `${data.type} recorded`, description: adjustmentNumber });
     return true;
   };
 
   const deleteAdjustment = (id: string) => {
     setState((prev) => ({ ...prev, adjustments: prev.adjustments.filter((a) => a.id !== id) }));
+    deleteRecordFromSupabase('adjustment_notes', id);
     addToast({ type: 'success', title: 'Adjustment note deleted' });
   };
 
@@ -1387,15 +1457,18 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       vehicleCode: `VEH-${String(state.vehicles.length + 1).padStart(3, '0')}`,
     };
     setState((prev) => ({ ...prev, vehicles: [...prev.vehicles, vehicle] }));
+    upsertVehicleInSupabase(vehicle);
     addToast({ type: 'success', title: 'Vehicle added', description: vehicle.vehicleNumber });
     return vehicle;
   };
 
   const updateVehicle = (id: string, data: Partial<Vehicle>) => {
-    setState((prev) => ({
-      ...prev,
-      vehicles: prev.vehicles.map((v) => (v.id === id ? { ...v, ...data } : v)),
-    }));
+    setState((prev) => {
+      const updated = prev.vehicles.map((v) => (v.id === id ? { ...v, ...data } : v));
+      const target = updated.find((v) => v.id === id);
+      if (target) upsertVehicleInSupabase(target);
+      return { ...prev, vehicles: updated };
+    });
     addToast({ type: 'success', title: 'Vehicle updated' });
   };
 
@@ -1413,6 +1486,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
     setState((prev) => ({ ...prev, vehicles: prev.vehicles.filter((v) => v.id !== id) }));
+    deleteRecordFromSupabase('vehicles', id);
     addToast({ type: 'success', title: 'Vehicle deleted' });
     return true;
   };
@@ -1424,14 +1498,17 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       financialYear: getFinancialYear(data.date),
     };
     setState((prev) => ({ ...prev, vehicleExpenses: [exp, ...prev.vehicleExpenses] }));
+    upsertVehicleExpenseInSupabase(exp);
     addToast({ type: 'success', title: 'Vehicle expense recorded' });
   };
 
   const updateVehicleExpense = (id: string, data: Partial<VehicleExpense>) => {
-    setState((prev) => ({
-      ...prev,
-      vehicleExpenses: prev.vehicleExpenses.map((e) => (e.id === id ? { ...e, ...data } : e)),
-    }));
+    setState((prev) => {
+      const updated = prev.vehicleExpenses.map((e) => (e.id === id ? { ...e, ...data } : e));
+      const target = updated.find((e) => e.id === id);
+      if (target) upsertVehicleExpenseInSupabase(target);
+      return { ...prev, vehicleExpenses: updated };
+    });
     addToast({ type: 'success', title: 'Vehicle expense updated' });
   };
 
@@ -1440,6 +1517,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       vehicleExpenses: prev.vehicleExpenses.filter((e) => e.id !== id),
     }));
+    deleteRecordFromSupabase('vehicle_expenses', id);
     addToast({ type: 'success', title: 'Vehicle expense deleted' });
   };
 
