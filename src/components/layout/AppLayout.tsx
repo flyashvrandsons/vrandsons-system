@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useRef, useLayoutEffect } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -35,6 +35,7 @@ import {
   getRawMaterialStock,
   getSalesInvoiceFinancials,
 } from '../../utils/calculations';
+import { isSupabaseConfigured } from '../../lib/supabase';
 import { ToastContainer } from '../ui/ToastContainer';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 
@@ -131,10 +132,184 @@ const NAV_GROUPS: NavGroup[] = [
   { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" />, to: '/settings' },
 ];
 
+interface SidebarContentProps {
+  collapsed: boolean;
+  setCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
+  setMobileOpen: (open: boolean) => void;
+  openGroups: Record<string, boolean>;
+  toggleGroup: (id: string) => void;
+  locationPathname: string;
+  businessName: string;
+  financialYear: string;
+  city: string;
+  state: string;
+  navRef?: React.Ref<HTMLElement>;
+  onNavScroll?: (e: React.UIEvent<HTMLElement>) => void;
+}
+
+const SidebarContent: React.FC<SidebarContentProps> = React.memo(({
+  collapsed,
+  setCollapsed,
+  setMobileOpen,
+  openGroups,
+  toggleGroup,
+  locationPathname,
+  businessName,
+  financialYear,
+  city,
+  state,
+  navRef,
+  onNavScroll,
+}) => (
+  <div className="flex flex-col h-full bg-white border-r border-slate-200/80">
+    {/* Brand */}
+    <div className="h-16 px-4 flex items-center justify-between border-b border-slate-100 shrink-0">
+      <div className="flex items-center gap-2.5 min-w-0">
+        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-slate-900 flex items-center justify-center text-white font-extrabold text-sm shadow-sm shrink-0">
+          {businessName.slice(0, 2).toUpperCase() || 'VR'}
+        </div>
+        {!collapsed && (
+          <div className="min-w-0">
+            <p className="text-sm font-extrabold text-slate-900 truncate leading-tight">
+              {businessName.split(' ').slice(0, 3).join(' ')}
+            </p>
+            <p className="text-[10px] font-semibold text-blue-600 uppercase tracking-wider">Brick ERP</p>
+          </div>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={() => setCollapsed((c) => !c)}
+        className="hidden lg:flex p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+        title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+      >
+        {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+      </button>
+      <button
+        type="button"
+        onClick={() => setMobileOpen(false)}
+        className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-700"
+      >
+        <X className="w-5 h-5" />
+      </button>
+    </div>
+
+    {/* Nav List */}
+    <nav
+      ref={navRef}
+      onScroll={onNavScroll}
+      className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1"
+    >
+      {NAV_GROUPS.map((group) => {
+        if (group.to) {
+          return (
+            <NavLink
+              key={group.id}
+              to={group.to}
+              end={group.to === '/'}
+              onClick={() => setMobileOpen(false)}
+              className={({ isActive }) =>
+                `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
+                  isActive
+                    ? 'bg-[#111827] text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                }`
+              }
+              title={collapsed ? group.label : undefined}
+            >
+              <span className="shrink-0">{group.icon}</span>
+              {!collapsed && <span className="truncate">{group.label}</span>}
+            </NavLink>
+          );
+        }
+
+        const isAnyChildActive = group.children?.some((c) => locationPathname === c.to);
+        const isOpen = openGroups[group.id] || isAnyChildActive;
+
+        return (
+          <div key={group.id} className="space-y-0.5">
+            <button
+              type="button"
+              onClick={() => toggleGroup(group.id)}
+              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
+                isAnyChildActive
+                  ? 'bg-blue-50/90 text-blue-700 font-semibold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+              }`}
+              title={collapsed ? group.label : undefined}
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <span className="shrink-0">{group.icon}</span>
+                {!collapsed && <span className="truncate">{group.label}</span>}
+              </span>
+              {!collapsed &&
+                (isOpen ? (
+                  <ChevronDown className="w-4 h-4 shrink-0 opacity-60" />
+                ) : (
+                  <ChevronRight className="w-4 h-4 shrink-0 opacity-60" />
+                ))}
+            </button>
+
+            {!collapsed && isOpen && group.children && (
+              <div className="pl-9 pr-1 py-0.5 space-y-0.5">
+                {group.children.map((child) => (
+                  <NavLink
+                    key={child.to}
+                    to={child.to}
+                    end
+                    onClick={() => setMobileOpen(false)}
+                    className={({ isActive }) =>
+                      `block px-3 py-1.5 rounded-lg text-[13px] transition-all ${
+                        isActive
+                          ? 'bg-[#111827] text-white font-semibold shadow-xs'
+                          : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100/70'
+                      }`
+                    }
+                  >
+                    {child.label}
+                  </NavLink>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </nav>
+
+    {/* Footer Badge */}
+    {!collapsed && (
+      <div className="p-3 m-2.5 rounded-2xl bg-slate-50 border border-slate-200/70 text-xs">
+        <div className="flex items-center justify-between text-slate-600 font-semibold">
+          <span>{financialYear}</span>
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+            isSupabaseConfigured ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'
+          }`}>
+            {isSupabaseConfigured ? 'SUPABASE' : 'LOCALSTORAGE'}
+          </span>
+        </div>
+        <p className="text-[11px] text-slate-400 mt-1 truncate">{city}, {state}</p>
+      </div>
+    )}
+  </div>
+));
+
 export const AppLayout: React.FC = () => {
   const { state } = useERP();
   const navigate = useNavigate();
   const location = useLocation();
+
+  const desktopNavRef = useRef<HTMLElement>(null);
+  const scrollPosRef = useRef<number>(0);
+
+  const handleNavScroll = (e: React.UIEvent<HTMLElement>) => {
+    scrollPosRef.current = e.currentTarget.scrollTop;
+  };
+
+  useLayoutEffect(() => {
+    if (desktopNavRef.current) {
+      desktopNavRef.current.scrollTop = scrollPosRef.current;
+    }
+  }, [location.pathname]);
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -287,130 +462,6 @@ export const AppLayout: React.FC = () => {
     return results.slice(0, 8);
   }, [searchQuery, state]);
 
-  const SidebarContent = () => (
-    <div className="flex flex-col h-full bg-white border-r border-slate-200/80">
-      {/* Brand */}
-      <div className="h-16 px-4 flex items-center justify-between border-b border-slate-100 shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-slate-900 flex items-center justify-center text-white font-extrabold text-sm shadow-sm shrink-0">
-            AB
-          </div>
-          {!collapsed && (
-            <div className="min-w-0">
-              <p className="text-sm font-extrabold text-slate-900 truncate leading-tight">
-                {state.settings.businessName.split(' ').slice(0, 3).join(' ')}
-              </p>
-              <p className="text-[10px] font-semibold text-blue-600 uppercase tracking-wider">Brick ERP</p>
-            </div>
-          )}
-        </div>
-        <button
-          onClick={() => setCollapsed((c) => !c)}
-          className="hidden lg:flex p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        >
-          {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
-        </button>
-        <button
-          onClick={() => setMobileOpen(false)}
-          className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-700"
-        >
-          <X className="w-5 h-5" />
-        </button>
-      </div>
-
-      {/* Nav List */}
-      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1">
-        {NAV_GROUPS.map((group) => {
-          if (group.to) {
-            return (
-              <NavLink
-                key={group.id}
-                to={group.to}
-                end={group.to === '/'}
-                onClick={() => setMobileOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                    isActive
-                      ? 'bg-[#111827] text-white shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
-                  }`
-                }
-                title={collapsed ? group.label : undefined}
-              >
-                <span className="shrink-0">{group.icon}</span>
-                {!collapsed && <span className="truncate">{group.label}</span>}
-              </NavLink>
-            );
-          }
-
-          const isAnyChildActive = group.children?.some((c) => location.pathname === c.to);
-          const isOpen = openGroups[group.id] || isAnyChildActive;
-
-          return (
-            <div key={group.id} className="space-y-0.5">
-              <button
-                onClick={() => toggleGroup(group.id)}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                  isAnyChildActive
-                    ? 'bg-blue-50/90 text-blue-700 font-semibold'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
-                }`}
-                title={collapsed ? group.label : undefined}
-              >
-                <span className="flex items-center gap-3 min-w-0">
-                  <span className="shrink-0">{group.icon}</span>
-                  {!collapsed && <span className="truncate">{group.label}</span>}
-                </span>
-                {!collapsed &&
-                  (isOpen ? (
-                    <ChevronDown className="w-4 h-4 shrink-0 opacity-60" />
-                  ) : (
-                    <ChevronRight className="w-4 h-4 shrink-0 opacity-60" />
-                  ))}
-              </button>
-
-              {!collapsed && isOpen && group.children && (
-                <div className="pl-9 pr-1 py-0.5 space-y-0.5">
-                  {group.children.map((child) => (
-                    <NavLink
-                      key={child.to}
-                      to={child.to}
-                      end
-                      onClick={() => setMobileOpen(false)}
-                      className={({ isActive }) =>
-                        `block px-3 py-1.5 rounded-lg text-[13px] transition-all ${
-                          isActive
-                            ? 'bg-[#111827] text-white font-semibold shadow-xs'
-                            : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100/70'
-                        }`
-                      }
-                    >
-                      {child.label}
-                    </NavLink>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </nav>
-
-      {/* Footer Badge */}
-      {!collapsed && (
-        <div className="p-3 m-2.5 rounded-2xl bg-slate-50 border border-slate-200/70 text-xs">
-          <div className="flex items-center justify-between text-slate-600 font-semibold">
-            <span>{state.settings.financialYear}</span>
-            <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold">
-              LOCALSTORAGE
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-400 mt-1 truncate">{state.settings.city}, {state.settings.state}</p>
-        </div>
-      )}
-    </div>
-  );
-
   return (
     <div className="min-h-screen flex bg-[#f4f7fb] text-slate-900">
       {/* Desktop Sidebar */}
@@ -419,7 +470,20 @@ export const AppLayout: React.FC = () => {
           collapsed ? 'w-[72px]' : 'w-64'
         }`}
       >
-        <SidebarContent />
+        <SidebarContent
+          collapsed={collapsed}
+          setCollapsed={setCollapsed}
+          setMobileOpen={setMobileOpen}
+          openGroups={openGroups}
+          toggleGroup={toggleGroup}
+          locationPathname={location.pathname}
+          businessName={state.settings.businessName}
+          financialYear={state.settings.financialYear}
+          city={state.settings.city}
+          state={state.settings.state}
+          navRef={desktopNavRef}
+          onNavScroll={handleNavScroll}
+        />
       </aside>
 
       {/* Mobile Drawer */}
@@ -427,7 +491,18 @@ export const AppLayout: React.FC = () => {
         <div className="no-print fixed inset-0 z-50 lg:hidden flex">
           <div className="fixed inset-0 bg-slate-900/50" onClick={() => setMobileOpen(false)} />
           <div className="relative w-72 max-w-[85vw] h-full z-10">
-            <SidebarContent />
+            <SidebarContent
+              collapsed={false}
+              setCollapsed={setCollapsed}
+              setMobileOpen={setMobileOpen}
+              openGroups={openGroups}
+              toggleGroup={toggleGroup}
+              locationPathname={location.pathname}
+              businessName={state.settings.businessName}
+              financialYear={state.settings.financialYear}
+              city={state.settings.city}
+              state={state.settings.state}
+            />
           </div>
         </div>
       )}
