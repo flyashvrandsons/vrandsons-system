@@ -1,0 +1,92 @@
+import React from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { ERPProvider } from './context/ERPContext';
+import { AppLayout } from './components/layout/AppLayout';
+import { DashboardPage } from './pages/DashboardPage';
+import { InwardPage } from './pages/inventory/InwardPage';
+import { OutwardPage } from './pages/inventory/OutwardPage';
+import { StockMovementsPage } from './pages/inventory/StockMovementsPage';
+import { ProductionPage } from './pages/production/ProductionPage';
+import { ProductsPage } from './pages/products/ProductsPage';
+import { PartiesPage } from './pages/parties/PartiesPage';
+import { CompaniesPage } from './pages/parties/CompaniesPage';
+import { PartyProfilePage } from './pages/parties/PartyProfilePage';
+import { PurchaseManagementPage } from './pages/purchases/PurchaseManagementPage';
+import { SalesManagementPage } from './pages/sales/SalesManagementPage';
+import { PaymentsPage } from './pages/payments/PaymentsPage';
+import { ReceivablesPage } from './pages/accounts/ReceivablesPage';
+import { PayablesPage } from './pages/accounts/PayablesPage';
+import { NetPartyBalancesPage } from './pages/accounts/NetPartyBalancesPage';
+import { AdjustmentsPage } from './pages/accounts/AdjustmentsPage';
+import { VehiclesPage } from './pages/vehicles/VehiclesPage';
+import { VehicleExpensesPage } from './pages/vehicles/VehicleExpensesPage';
+import { VehicleLedgerPage } from './pages/vehicles/VehicleLedgerPage';
+import { ReportsPage } from './pages/reports/ReportsPage';
+import { SettingsPage } from './pages/settings/SettingsPage';
+
+export const App: React.FC = () => {
+  return (
+    <ERPProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route element={<AppLayout />}>
+            <Route path="/" element={<DashboardPage />} />
+
+            {/* Inventory */}
+            <Route path="/inventory" element={<Navigate to="/inventory/inward" replace />} />
+            <Route path="/inventory/inward" element={<InwardPage />} />
+            <Route path="/inventory/outward" element={<OutwardPage />} />
+            <Route path="/inventory/movements" element={<StockMovementsPage />} />
+
+            {/* Production */}
+            <Route path="/production/entry" element={<ProductionPage showEntryInitially />} />
+            <Route path="/production/history" element={<ProductionPage />} />
+
+            {/* Products */}
+            <Route path="/products" element={<ProductsPage />} />
+
+            {/* Customers & Suppliers */}
+            <Route path="/parties" element={<PartiesPage mode="All" />} />
+            <Route path="/parties/customers" element={<PartiesPage mode="Customer" />} />
+            <Route path="/parties/suppliers" element={<PartiesPage mode="Supplier" />} />
+            <Route path="/parties/companies" element={<CompaniesPage />} />
+            <Route path="/parties/:partyId" element={<PartyProfilePage />} />
+
+            {/* Purchase Management */}
+            <Route path="/purchases" element={<PurchaseManagementPage />} />
+            <Route path="/purchases/bills" element={<Navigate to="/purchases" replace />} />
+            <Route path="/purchases/payments" element={<PaymentsPage mode="Supplier" />} />
+            <Route path="/purchases/payables" element={<PayablesPage />} />
+
+            {/* Sales & Billing */}
+            <Route path="/sales" element={<SalesManagementPage />} />
+            <Route path="/sales/invoices" element={<Navigate to="/sales" replace />} />
+            <Route path="/sales/payments" element={<PaymentsPage mode="Customer" />} />
+            <Route path="/sales/receivables" element={<ReceivablesPage />} />
+
+            {/* Accounts */}
+            <Route path="/accounts" element={<NetPartyBalancesPage overviewMode />} />
+            <Route path="/accounts/receivables" element={<ReceivablesPage />} />
+            <Route path="/accounts/payables" element={<PayablesPage />} />
+            <Route path="/accounts/net-balances" element={<NetPartyBalancesPage />} />
+            <Route path="/accounts/payments" element={<PaymentsPage mode="All" />} />
+            <Route path="/accounts/adjustments" element={<AdjustmentsPage />} />
+
+            {/* Vehicles */}
+            <Route path="/vehicles" element={<VehiclesPage />} />
+            <Route path="/vehicles/expenses" element={<VehicleExpensesPage />} />
+            <Route path="/vehicles/ledger" element={<VehicleLedgerPage />} />
+
+            {/* Reports & Settings */}
+            <Route path="/reports" element={<ReportsPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </ERPProvider>
+  );
+};
+
+export default App;
