@@ -5,6 +5,7 @@ import { AppLayout } from './components/layout/AppLayout';
 import { DashboardPage } from './pages/DashboardPage';
 import { InwardPage } from './pages/inventory/InwardPage';
 import { OutwardPage } from './pages/inventory/OutwardPage';
+import { InwardOutwardPage } from './pages/inventory/InwardOutwardPage';
 import { StockMovementsPage } from './pages/inventory/StockMovementsPage';
 import { ProductionPage } from './pages/production/ProductionPage';
 import { ProductsPage } from './pages/products/ProductsPage';
@@ -33,9 +34,11 @@ export const App: React.FC = () => {
             <Route path="/" element={<DashboardPage />} />
 
             {/* Inventory */}
-            <Route path="/inventory" element={<Navigate to="/inventory/inward" replace />} />
-            <Route path="/inventory/inward" element={<InwardPage />} />
-            <Route path="/inventory/outward" element={<OutwardPage />} />
+            <Route path="/inventory" element={<Navigate to="/inventory/register" replace />} />
+            <Route path="/inventory/register" element={<InwardOutwardPage />} />
+            <Route path="/inventory/inward-outward" element={<Navigate to="/inventory/register" replace />} />
+            <Route path="/inventory/inward" element={<InwardOutwardPage />} />
+            <Route path="/inventory/outward" element={<InwardOutwardPage />} />
             <Route path="/inventory/movements" element={<StockMovementsPage />} />
 
             {/* Production */}
