@@ -10,7 +10,6 @@ import {
   Receipt,
   Wallet,
   Truck,
-  BarChart3,
   Settings,
   ChevronDown,
   ChevronRight,
@@ -127,7 +126,6 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'Vehicle Ledger', to: '/vehicles/ledger' },
     ],
   },
-  { id: 'reports', label: 'Reports & Analytics', icon: <BarChart3 className="w-4 h-4" />, to: '/reports' },
   { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" />, to: '/settings' },
 ];
 

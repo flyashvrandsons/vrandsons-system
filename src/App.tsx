@@ -22,7 +22,6 @@ import { AdjustmentsPage } from './pages/accounts/AdjustmentsPage';
 import { VehiclesPage } from './pages/vehicles/VehiclesPage';
 import { VehicleExpensesPage } from './pages/vehicles/VehicleExpensesPage';
 import { VehicleLedgerPage } from './pages/vehicles/VehicleLedgerPage';
-import { ReportsPage } from './pages/reports/ReportsPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
 
 export const App: React.FC = () => {
@@ -81,8 +80,8 @@ export const App: React.FC = () => {
             <Route path="/vehicles/expenses" element={<VehicleExpensesPage />} />
             <Route path="/vehicles/ledger" element={<VehicleLedgerPage />} />
 
-            {/* Reports & Settings */}
-            <Route path="/reports" element={<ReportsPage />} />
+            {/* Settings */}
+            <Route path="/reports" element={<Navigate to="/" replace />} />
             <Route path="/settings" element={<SettingsPage />} />
 
             <Route path="*" element={<Navigate to="/" replace />} />
