@@ -117,7 +117,7 @@ export const InwardPage: React.FC = () => {
     setQuantity(10);
     setUnit(defaultMat?.preferredUnit || 'TON');
     setPurchaseRate(defaultMat?.defaultRatePerTon || 900);
-    setRateUnit('Per TON');
+    setRateUnit((defaultMat?.preferredUnit || 'TON') === 'KG' ? 'Per KG' : 'Per TON');
     setDiscount(0);
     setFreightCharges(0);
     setGstMode(state.settings.gstEnabled ? state.settings.gstMode : 'NONE');
@@ -179,7 +179,7 @@ export const InwardPage: React.FC = () => {
   const selectedParty = state.parties.find((p) => p.id === partyId);
   const selectedCompany = state.companies.find((c) => c.id === selectedParty?.companyId);
 
-  const subtotal = computePurchaseSubtotal(quantity || 0, unit, purchaseRate || 0, rateUnit);
+  const subtotal = computePurchaseSubtotal(quantity || 0, unit, purchaseRate || 0, unit === 'KG' ? 'Per KG' : 'Per TON');
   const taxable = Math.max(0, subtotal - (discount || 0) + (freightCharges || 0));
   const taxAmt = gstMode === 'NONE' ? 0 : (taxable * (taxPercent || 0)) / 100;
   const finalTotal = Math.round(taxable + taxAmt);
@@ -193,7 +193,7 @@ export const InwardPage: React.FC = () => {
       quantity: Number(quantity),
       unit,
       purchaseRate: Number(purchaseRate),
-      rateUnit,
+      rateUnit: (unit === 'KG' ? 'Per KG' : 'Per TON') as PurchaseRateUnit,
       discount: Number(discount) || 0,
       freightCharges: Number(freightCharges) || 0,
       taxPercent: Number(taxPercent) || 0,
@@ -444,20 +444,35 @@ export const InwardPage: React.FC = () => {
               <input type="number" required min={0.01} step="0.01" value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl font-bold" />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Unit</label>
-              <select value={unit} onChange={(e) => setUnit(e.target.value as WeightUnit)} className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl">
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Unit *</label>
+              <select
+                value={unit}
+                onChange={(e) => {
+                  const u = e.target.value as WeightUnit;
+                  setUnit(u);
+                  setRateUnit(u === 'TON' ? 'Per TON' : 'Per KG');
+                }}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl font-semibold"
+              >
                 <option value="TON">TON</option>
                 <option value="KG">KG</option>
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Rate & Unit</label>
-              <div className="flex gap-1">
-                <input type="number" required min={0} step="0.01" value={purchaseRate} onChange={(e) => setPurchaseRate(Number(e.target.value))} className="w-20 px-2 py-2 text-sm bg-white border border-slate-200 rounded-xl font-semibold" />
-                <select value={rateUnit} onChange={(e) => setRateUnit(e.target.value as PurchaseRateUnit)} className="flex-1 px-2 py-2 text-xs bg-white border border-slate-200 rounded-xl">
-                  <option value="Per TON">/TON</option>
-                  <option value="Per KG">/KG</option>
-                </select>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Rate (₹ / {unit}) *</label>
+              <div className="relative">
+                <input
+                  type="number"
+                  required
+                  min={0}
+                  step="0.01"
+                  value={purchaseRate}
+                  onChange={(e) => setPurchaseRate(Number(e.target.value))}
+                  className="w-full pl-3 pr-14 py-2 text-sm bg-white border border-slate-200 rounded-xl font-semibold"
+                />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">
+                  /{unit}
+                </span>
               </div>
             </div>
           </div>
