@@ -55,8 +55,8 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   paymentModes: ['Bank Transfer', 'Cash', 'UPI', 'Cheque', 'Aangadiyu', 'Other'],
   defaultMinRawStockKg: 0,
   defaultMinProductStock: 0,
-  defaultFactoryAddress: '',
-  defaultDeliveryPerson: '',
+  defaultFactoryAddress: 'Kiln Yard Gate 1, Plot 42, GIDC Dahej, Bharuch, Gujarat',
+  defaultDeliveryPerson: 'Maheshbhai (Plant Manager)',
   defaultVehicleType: 'Own',
   defaultPaymentTermsDays: 15,
 };

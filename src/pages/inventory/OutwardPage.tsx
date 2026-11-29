@@ -26,7 +26,7 @@ import { PartyFormModal } from '../../components/parties/PartyFormModal';
 import { PaymentModeSelector } from '../../components/ui/PaymentModeSelector';
 
 export const OutwardPage: React.FC = () => {
-  const { state, addVehicle, createOutwardAndInvoice, updateOutwardAndInvoice, deleteOutwardAndInvoice, requestConfirm } =
+  const { state, addAddress, addVehicle, createOutwardAndInvoice, updateOutwardAndInvoice, deleteOutwardAndInvoice, requestConfirm } =
     useERP();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -38,6 +38,14 @@ export const OutwardPage: React.FC = () => {
   const [quickVehNum, setQuickVehNum] = useState('');
   const [quickVehType, setQuickVehType] = useState<VehicleType>('Own');
   const [quickVehOwner, setQuickVehOwner] = useState('');
+
+  const [quickAddrOpen, setQuickAddrOpen] = useState(false);
+  const [quickAddrName, setQuickAddrName] = useState('');
+  const [quickAddrFull, setQuickAddrFull] = useState('');
+  const [quickAddrCity, setQuickAddrCity] = useState('Dahej');
+  const [quickAddrPin, setQuickAddrPin] = useState('');
+  const [quickAddrContact, setQuickAddrContact] = useState('');
+  const [quickAddrPhone, setQuickAddrPhone] = useState('');
 
   const customers = useMemo(
     () => state.parties.filter((p) => p.type === 'Customer' || p.type === 'Both'),
@@ -387,7 +395,102 @@ export const OutwardPage: React.FC = () => {
                 <MapPin className="w-3.5 h-3.5 text-blue-600" />
                 Customer Delivery Address (Filtered strictly to {selectedParty?.partyName || 'Customer'})
               </label>
+              {partyId && (
+                <button
+                  type="button"
+                  onClick={() => setQuickAddrOpen((v) => !v)}
+                  className="text-[11px] font-bold text-blue-600 hover:text-blue-700"
+                >
+                  {quickAddrOpen ? 'Close' : '+ Add Address'}
+                </button>
+              )}
             </div>
+
+            {quickAddrOpen && (
+              <div className="p-3 bg-emerald-50/80 border border-emerald-200 rounded-xl space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold text-emerald-900">
+                    + Add New Delivery Address for {selectedParty?.partyName}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setQuickAddrOpen(false)}
+                    className="text-xs text-slate-400 hover:text-slate-600 font-bold"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <input
+                    value={quickAddrName}
+                    onChange={(e) => setQuickAddrName(e.target.value)}
+                    placeholder="Site / Label (e.g. Site 2, Yard)"
+                    className="px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
+                    autoFocus
+                  />
+                  <input
+                    value={quickAddrFull}
+                    onChange={(e) => setQuickAddrFull(e.target.value)}
+                    placeholder="Full Address / Plot / Street *"
+                    className="sm:col-span-2 px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
+                  />
+                  <input
+                    value={quickAddrCity}
+                    onChange={(e) => setQuickAddrCity(e.target.value)}
+                    placeholder="City"
+                    className="px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <input
+                    value={quickAddrContact}
+                    onChange={(e) => setQuickAddrContact(e.target.value)}
+                    placeholder="Contact Person (Optional)"
+                    className="px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
+                  />
+                  <input
+                    value={quickAddrPhone}
+                    onChange={(e) => setQuickAddrPhone(e.target.value)}
+                    placeholder="Phone (Optional)"
+                    className="px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
+                  />
+                  <input
+                    value={quickAddrPin}
+                    onChange={(e) => setQuickAddrPin(e.target.value)}
+                    placeholder="Pincode (Optional)"
+                    className="px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!quickAddrFull.trim() || !partyId) return;
+                      const newAddr = addAddress({
+                        partyId,
+                        addressName: quickAddrName.trim() || 'Site Address',
+                        fullAddress: quickAddrFull.trim(),
+                        city: quickAddrCity.trim() || selectedParty?.city || 'Dahej',
+                        state: selectedParty?.state || 'Gujarat',
+                        pinCode: quickAddrPin.trim() || selectedParty?.pinCode || '',
+                        contactPerson: quickAddrContact.trim() || selectedParty?.contactPerson || '',
+                        contactNumber: quickAddrPhone.trim() || selectedParty?.mobile || '',
+                        isDefault: partyAddresses.length === 0,
+                      });
+                      setDeliveryAddressId(newAddr.id);
+                      setQuickAddrName('');
+                      setQuickAddrFull('');
+                      setQuickAddrPin('');
+                      setQuickAddrContact('');
+                      setQuickAddrPhone('');
+                      setQuickAddrOpen(false);
+                    }}
+                    className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg whitespace-nowrap"
+                  >
+                    Save Address
+                  </button>
+                </div>
+              </div>
+            )}
+
             <select
               value={deliveryAddressId}
               onChange={(e) => setDeliveryAddressId(e.target.value)}

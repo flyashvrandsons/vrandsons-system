@@ -5,6 +5,7 @@ import { useERP } from '../../context/ERPContext';
 import {
   GstMode,
   InwardTransaction,
+  PartyType,
   PaymentMode,
   PurchaseRateUnit,
   VehicleType,
@@ -27,8 +28,18 @@ import { PartyFormModal } from '../../components/parties/PartyFormModal';
 import { PaymentModeSelector } from '../../components/ui/PaymentModeSelector';
 
 export const InwardPage: React.FC = () => {
-  const { state, addRawMaterial, addVehicle, createInwardAndPurchase, updateInwardAndPurchase, deleteInwardAndPurchase, requestConfirm } =
-    useERP();
+  const {
+    state,
+    addRawMaterial,
+    addVehicle,
+    addParty,
+    addAddress,
+    updateSettings,
+    createInwardAndPurchase,
+    updateInwardAndPurchase,
+    deleteInwardAndPurchase,
+    requestConfirm,
+  } = useERP();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -44,6 +55,23 @@ export const InwardPage: React.FC = () => {
   const [quickVehNum, setQuickVehNum] = useState('');
   const [quickVehType, setQuickVehType] = useState<VehicleType>('Own');
   const [quickVehOwner, setQuickVehOwner] = useState('');
+
+  // Quick Add Receiving Person & Address
+  const [quickPersonOpen, setQuickPersonOpen] = useState(false);
+  const [quickPersonName, setQuickPersonName] = useState('');
+  const [quickPersonType, setQuickPersonType] = useState<PartyType>('Customer');
+  const [quickPersonPhone, setQuickPersonPhone] = useState('');
+  const [quickPersonAddress, setQuickPersonAddress] = useState('');
+  const [quickPersonCity, setQuickPersonCity] = useState('Dahej');
+  const [recPersonModalOpen, setRecPersonModalOpen] = useState(false);
+
+  const [quickAddrOpen, setQuickAddrOpen] = useState(false);
+  const [quickAddrName, setQuickAddrName] = useState('');
+  const [quickAddrFull, setQuickAddrFull] = useState('');
+  const [quickAddrCity, setQuickAddrCity] = useState('Dahej');
+  const [quickAddrPin, setQuickAddrPin] = useState('');
+  const [quickAddrContact, setQuickAddrContact] = useState('');
+  const [quickAddrPhone, setQuickAddrPhone] = useState('');
 
   const suppliers = useMemo(
     () => state.parties.filter((p) => p.type === 'Supplier' || p.type === 'Both'),
@@ -79,6 +107,11 @@ export const InwardPage: React.FC = () => {
   const formatAddrOption = (a: { addressName: string; fullAddress: string; city: string; state: string; pinCode: string }) =>
     `${a.addressName} — ${a.fullAddress}, ${a.city}, ${a.state}${a.pinCode ? ` - ${a.pinCode}` : ''}`;
 
+  const selectedReceivingParty = useMemo(
+    () => (receivingPartyId !== '__FACTORY__' ? state.parties.find((p) => p.id === receivingPartyId) : null),
+    [state.parties, receivingPartyId]
+  );
+
   const receivingPartyAddresses = useMemo(
     () => (receivingPartyId && receivingPartyId !== '__FACTORY__' ? state.partyAddresses.filter((a) => a.partyId === receivingPartyId) : []),
     [state.partyAddresses, receivingPartyId]
@@ -87,8 +120,8 @@ export const InwardPage: React.FC = () => {
   const handleReceivingPartyChange = (id: string) => {
     setReceivingPartyId(id);
     if (id === '__FACTORY__' || !id) {
-      setDeliveryPerson(state.settings.defaultDeliveryPerson || state.settings.businessName);
-      setFactoryDeliveryAddress(state.settings.defaultFactoryAddress);
+      setDeliveryPerson(state.settings.defaultDeliveryPerson || state.settings.businessName || 'Own Factory');
+      setFactoryDeliveryAddress(state.settings.defaultFactoryAddress || 'Kiln Yard Gate 1, Plot 42, GIDC Dahej, Bharuch, Gujarat');
       return;
     }
     const party = state.parties.find((p) => p.id === id);
@@ -99,9 +132,8 @@ export const InwardPage: React.FC = () => {
       if (def) {
         setFactoryDeliveryAddress(formatAddrOption(def));
       } else {
-        setFactoryDeliveryAddress(
-          party.city ? `${party.city}, ${party.state}${party.pinCode ? ` - ${party.pinCode}` : ''}` : state.settings.defaultFactoryAddress
-        );
+        const partyAddr = [party.city, party.state].filter(Boolean).join(', ');
+        setFactoryDeliveryAddress(partyAddr || '');
       }
     }
   };
@@ -129,11 +161,7 @@ export const InwardPage: React.FC = () => {
     setVehicleNumber(defaultOwnVeh?.vehicleNumber || '');
     setDriverName('');
     setChallanNumber('');
-    if (defaultSup) {
-      handleReceivingPartyChange(defaultSup.id);
-    } else {
-      handleReceivingPartyChange('__FACTORY__');
-    }
+    handleReceivingPartyChange('__FACTORY__');
     setRemarks('');
     setInitialAmountPaid(0);
     setInitialPaymentMode('Bank Transfer');
@@ -716,19 +744,238 @@ export const InwardPage: React.FC = () => {
             </div>
           )}
 
+          {/* Quick Add Receiving Person Drawer */}
+          {quickPersonOpen && (
+            <div className="p-3.5 bg-blue-50/80 border border-blue-200 rounded-2xl space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold text-blue-900">+ Quick Add Receiving Person / Party</p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuickPersonOpen(false);
+                      setRecPersonModalOpen(true);
+                    }}
+                    className="text-[11px] font-semibold text-blue-700 hover:underline"
+                  >
+                    Open Full Form with GST/Company →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQuickPersonOpen(false)}
+                    className="text-xs text-slate-400 hover:text-slate-600 font-bold"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <input
+                  value={quickPersonName}
+                  onChange={(e) => setQuickPersonName(e.target.value)}
+                  placeholder="Person / Party Name *"
+                  className="sm:col-span-2 px-3 py-2 text-xs bg-white border border-blue-200 rounded-xl font-medium"
+                  autoFocus
+                />
+                <select
+                  value={quickPersonType}
+                  onChange={(e) => setQuickPersonType(e.target.value as PartyType)}
+                  className="px-2.5 py-2 text-xs bg-white border border-blue-200 rounded-xl"
+                >
+                  <option value="Customer">Customer</option>
+                  <option value="Supplier">Supplier</option>
+                  <option value="Both">Both (Supplier & Customer)</option>
+                </select>
+                <input
+                  value={quickPersonPhone}
+                  onChange={(e) => setQuickPersonPhone(e.target.value)}
+                  placeholder="Phone / Mobile (Optional)"
+                  className="px-3 py-2 text-xs bg-white border border-blue-200 rounded-xl"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <input
+                  value={quickPersonAddress}
+                  onChange={(e) => setQuickPersonAddress(e.target.value)}
+                  placeholder="Initial Site Address (Attached to this person only)"
+                  className="sm:col-span-2 px-3 py-2 text-xs bg-white border border-blue-200 rounded-xl"
+                />
+                <input
+                  value={quickPersonCity}
+                  onChange={(e) => setQuickPersonCity(e.target.value)}
+                  placeholder="City (Default: Dahej)"
+                  className="px-3 py-2 text-xs bg-white border border-blue-200 rounded-xl"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!quickPersonName.trim()) return;
+                    const created = addParty({
+                      partyName: quickPersonName.trim(),
+                      type: quickPersonType,
+                      companyId: null,
+                      contactPerson: quickPersonName.trim(),
+                      mobile: quickPersonPhone.trim(),
+                      city: quickPersonCity.trim() || 'Dahej',
+                      state: 'Gujarat',
+                      pinCode: '',
+                      status: 'Active',
+                    });
+                    if (quickPersonAddress.trim()) {
+                      const newAddr = addAddress({
+                        partyId: created.id,
+                        addressName: 'Site Address',
+                        fullAddress: quickPersonAddress.trim(),
+                        city: quickPersonCity.trim() || 'Dahej',
+                        state: 'Gujarat',
+                        pinCode: '',
+                        contactPerson: quickPersonName.trim(),
+                        contactNumber: quickPersonPhone.trim() || '',
+                        isDefault: true,
+                      });
+                      handleReceivingPartyChange(created.id);
+                      setFactoryDeliveryAddress(formatAddrOption(newAddr));
+                    } else {
+                      handleReceivingPartyChange(created.id);
+                    }
+                    setQuickPersonName('');
+                    setQuickPersonPhone('');
+                    setQuickPersonAddress('');
+                    setQuickPersonCity('Dahej');
+                    setQuickPersonOpen(false);
+                  }}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl whitespace-nowrap"
+                >
+                  Save Person
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Quick Add Address Drawer */}
+          {quickAddrOpen && (
+            <div className="p-3.5 bg-emerald-50/80 border border-emerald-200 rounded-2xl space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold text-emerald-900">
+                  + Add New Address for {selectedReceivingParty ? selectedReceivingParty.partyName : 'Own Factory'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setQuickAddrOpen(false)}
+                  className="text-xs text-slate-400 hover:text-slate-600 font-bold"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <input
+                  value={quickAddrName}
+                  onChange={(e) => setQuickAddrName(e.target.value)}
+                  placeholder="Address / Site Label (e.g. Site 2, Main Yard)"
+                  className="px-3 py-2 text-xs bg-white border border-emerald-200 rounded-xl"
+                  autoFocus
+                />
+                <input
+                  value={quickAddrFull}
+                  onChange={(e) => setQuickAddrFull(e.target.value)}
+                  placeholder="Full Address / Plot / Street *"
+                  className="sm:col-span-2 px-3 py-2 text-xs bg-white border border-emerald-200 rounded-xl"
+                />
+                <input
+                  value={quickAddrCity}
+                  onChange={(e) => setQuickAddrCity(e.target.value)}
+                  placeholder="City (e.g. Dahej / Bharuch)"
+                  className="px-3 py-2 text-xs bg-white border border-emerald-200 rounded-xl"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <input
+                  value={quickAddrContact}
+                  onChange={(e) => setQuickAddrContact(e.target.value)}
+                  placeholder="Contact Person (Optional)"
+                  className="px-3 py-2 text-xs bg-white border border-emerald-200 rounded-xl"
+                />
+                <input
+                  value={quickAddrPhone}
+                  onChange={(e) => setQuickAddrPhone(e.target.value)}
+                  placeholder="Contact Phone (Optional)"
+                  className="px-3 py-2 text-xs bg-white border border-emerald-200 rounded-xl"
+                />
+                <input
+                  value={quickAddrPin}
+                  onChange={(e) => setQuickAddrPin(e.target.value)}
+                  placeholder="Pincode (Optional)"
+                  className="px-3 py-2 text-xs bg-white border border-emerald-200 rounded-xl"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!quickAddrFull.trim()) return;
+                    if (receivingPartyId && receivingPartyId !== '__FACTORY__') {
+                      const newAddr = addAddress({
+                        partyId: receivingPartyId,
+                        addressName: quickAddrName.trim() || 'Site Address',
+                        fullAddress: quickAddrFull.trim(),
+                        city: quickAddrCity.trim() || 'Dahej',
+                        state: 'Gujarat',
+                        pinCode: quickAddrPin.trim() || '',
+                        contactPerson: quickAddrContact.trim() || '',
+                        contactNumber: quickAddrPhone.trim() || '',
+                        isDefault: receivingPartyAddresses.length === 0,
+                      });
+                      const formatted = formatAddrOption(newAddr);
+                      setFactoryDeliveryAddress(formatted);
+                    } else {
+                      // Own Factory
+                      const newFactoryAddr = `${quickAddrName.trim() ? `${quickAddrName.trim()} — ` : ''}${quickAddrFull.trim()}, ${quickAddrCity.trim() || 'Dahej'}, Gujarat${quickAddrPin.trim() ? ` - ${quickAddrPin.trim()}` : ''}`;
+                      setFactoryDeliveryAddress(newFactoryAddr);
+                      updateSettings({
+                        ...state.settings,
+                        defaultFactoryAddress: newFactoryAddr,
+                      });
+                    }
+                    setQuickAddrName('');
+                    setQuickAddrFull('');
+                    setQuickAddrPin('');
+                    setQuickAddrContact('');
+                    setQuickAddrPhone('');
+                    setQuickAddrOpen(false);
+                  }}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl whitespace-nowrap"
+                >
+                  Save Address
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Challan Number *</label>
               <input required value={challanNumber} onChange={(e) => setChallanNumber(e.target.value)} placeholder="Manual challan no." className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
             </div>
+
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Receiving Person (Supplier / Customer)</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold text-slate-600">
+                  Receiving Person (Supplier / Customer)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setQuickPersonOpen((v) => !v)}
+                  className="text-[11px] font-bold text-blue-600 hover:text-blue-700"
+                >
+                  {quickPersonOpen ? 'Close' : '+ Add Person'}
+                </button>
+              </div>
               <select
                 value={receivingPartyId}
                 onChange={(e) => handleReceivingPartyChange(e.target.value)}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
               >
-                <option value="__FACTORY__">Own Factory ({state.settings.defaultDeliveryPerson})</option>
+                <option value="__FACTORY__">
+                  Own Factory ({state.settings.defaultDeliveryPerson || state.settings.businessName || 'Plant'})
+                </option>
                 {state.parties.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.partyName} ({p.type})
@@ -736,31 +983,60 @@ export const InwardPage: React.FC = () => {
                 ))}
               </select>
             </div>
+
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Delivery Address {receivingPartyId !== '__FACTORY__' ? '(Selected Party Addresses)' : '(Factory)'}
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold text-slate-600">
+                  Delivery Address {selectedReceivingParty ? `(${selectedReceivingParty.partyName})` : '(Own Factory)'}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setQuickAddrOpen((v) => !v)}
+                  className="text-[11px] font-bold text-blue-600 hover:text-blue-700"
+                >
+                  {quickAddrOpen ? 'Close' : '+ Add Address'}
+                </button>
+              </div>
+
               <select
                 value={factoryDeliveryAddress}
                 onChange={(e) => setFactoryDeliveryAddress(e.target.value)}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
               >
-                {receivingPartyAddresses.map((a) => {
-                  const formatted = formatAddrOption(a);
-                  return (
-                    <option key={a.id} value={formatted}>
-                      {formatted} {a.isDefault ? '(Default)' : ''}
+                {receivingPartyId === '__FACTORY__' ? (
+                  <>
+                    <option value={state.settings.defaultFactoryAddress || 'Kiln Yard Gate 1, Plot 42, GIDC Dahej, Bharuch, Gujarat'}>
+                      Own Factory — {state.settings.defaultFactoryAddress || 'Kiln Yard Gate 1, Plot 42, GIDC Dahej, Bharuch, Gujarat'}
                     </option>
-                  );
-                })}
-                <option value={state.settings.defaultFactoryAddress}>
-                  Own Factory — {state.settings.defaultFactoryAddress}
-                </option>
-                {factoryDeliveryAddress &&
-                  factoryDeliveryAddress !== state.settings.defaultFactoryAddress &&
-                  !receivingPartyAddresses.some((a) => formatAddrOption(a) === factoryDeliveryAddress) && (
-                    <option value={factoryDeliveryAddress}>{factoryDeliveryAddress}</option>
-                  )}
+                    {factoryDeliveryAddress &&
+                      factoryDeliveryAddress !== (state.settings.defaultFactoryAddress || 'Kiln Yard Gate 1, Plot 42, GIDC Dahej, Bharuch, Gujarat') && (
+                        <option value={factoryDeliveryAddress}>{factoryDeliveryAddress}</option>
+                      )}
+                  </>
+                ) : (
+                  <>
+                    {receivingPartyAddresses.length === 0 ? (
+                      <option value="">
+                        {selectedReceivingParty
+                          ? `-- No address registered for ${selectedReceivingParty.partyName} (Click + Add Address) --`
+                          : '-- Select or Add Address --'}
+                      </option>
+                    ) : (
+                      receivingPartyAddresses.map((a) => {
+                        const formatted = formatAddrOption(a);
+                        return (
+                          <option key={a.id} value={formatted}>
+                            {formatted} {a.isDefault ? '(Default)' : ''}
+                          </option>
+                        );
+                      })
+                    )}
+                    {factoryDeliveryAddress &&
+                      !receivingPartyAddresses.some((a) => formatAddrOption(a) === factoryDeliveryAddress) && (
+                        <option value={factoryDeliveryAddress}>{factoryDeliveryAddress}</option>
+                      )}
+                  </>
+                )}
               </select>
             </div>
           </div>
@@ -787,6 +1063,15 @@ export const InwardPage: React.FC = () => {
           if (p.type === 'Supplier' || p.type === 'Both') {
             setPartyId(p.id);
           }
+        }}
+      />
+
+      <PartyFormModal
+        open={recPersonModalOpen}
+        onClose={() => setRecPersonModalOpen(false)}
+        defaultType="Both"
+        onCreated={(p) => {
+          handleReceivingPartyChange(p.id);
         }}
       />
     </div>
