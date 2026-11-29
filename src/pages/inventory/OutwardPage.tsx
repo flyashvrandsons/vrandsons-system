@@ -26,7 +26,7 @@ import { PartyFormModal } from '../../components/parties/PartyFormModal';
 import { PaymentModeSelector } from '../../components/ui/PaymentModeSelector';
 
 export const OutwardPage: React.FC = () => {
-  const { state, addAddress, addVehicle, createOutwardAndInvoice, updateOutwardAndInvoice, deleteOutwardAndInvoice, requestConfirm } =
+  const { state, addAddress, addProduct, addVehicle, createOutwardAndInvoice, updateOutwardAndInvoice, deleteOutwardAndInvoice, requestConfirm } =
     useERP();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -46,6 +46,13 @@ export const OutwardPage: React.FC = () => {
   const [quickAddrPin, setQuickAddrPin] = useState('');
   const [quickAddrContact, setQuickAddrContact] = useState('');
   const [quickAddrPhone, setQuickAddrPhone] = useState('');
+
+  const [quickProdOpen, setQuickProdOpen] = useState(false);
+  const [quickProdName, setQuickProdName] = useState('');
+  const [quickProdCat, setQuickProdCat] = useState('Flyash Bricks');
+  const [quickProdUnit, setQuickProdUnit] = useState('Bricks');
+  const [quickProdRate, setQuickProdRate] = useState<number>(8);
+  const [quickProdStock, setQuickProdStock] = useState<number>(5000);
 
   const customers = useMemo(
     () => state.parties.filter((p) => p.type === 'Customer' || p.type === 'Both'),
@@ -516,7 +523,16 @@ export const OutwardPage: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Finished Product *</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold text-slate-600">Finished Product *</label>
+                <button
+                  type="button"
+                  onClick={() => setQuickProdOpen((v) => !v)}
+                  className="text-[11px] font-bold text-blue-600 hover:text-blue-700"
+                >
+                  {quickProdOpen ? 'Close Quick Add' : '+ Add New Product'}
+                </button>
+              </div>
               <select
                 required
                 value={productId}
@@ -531,7 +547,11 @@ export const OutwardPage: React.FC = () => {
                 }}
                 className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl"
               >
-                <option value="">-- Select Product --</option>
+                <option value="">
+                  {state.products.length === 0
+                    ? '-- No Products (Click + Add New Product) --'
+                    : '-- Select Product --'}
+                </option>
                 {state.products.map((p) => {
                   const st = getProductStock(state, p.id);
                   return (
@@ -562,6 +582,97 @@ export const OutwardPage: React.FC = () => {
               </div>
             </div>
           </div>
+
+          {quickProdOpen && (
+            <div className="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-200 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold text-blue-900">+ Quick Add New Finished Product</p>
+                <button
+                  type="button"
+                  onClick={() => setQuickProdOpen(false)}
+                  className="text-xs text-slate-400 hover:text-slate-600 font-bold"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+                <input
+                  value={quickProdName}
+                  onChange={(e) => setQuickProdName(e.target.value)}
+                  placeholder="Product Name (e.g. Flyash Brick 9x4x3)"
+                  className="sm:col-span-2 px-3 py-2 text-xs bg-white border border-blue-200 rounded-xl font-medium"
+                  autoFocus
+                />
+                <select
+                  value={quickProdCat}
+                  onChange={(e) => setQuickProdCat(e.target.value)}
+                  className="px-2.5 py-2 text-xs bg-white border border-blue-200 rounded-xl"
+                >
+                  {(state.settings.productCategories || ['Flyash Bricks', 'Paver Blocks', 'Solid Blocks', 'Other']).map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+                <select
+                  value={quickProdUnit}
+                  onChange={(e) => setQuickProdUnit(e.target.value)}
+                  className="px-2.5 py-2 text-xs bg-white border border-blue-200 rounded-xl"
+                >
+                  {(state.settings.productUnits || ['Bricks', 'PCS', 'TON', 'NOS', 'KG']).map((u) => (
+                    <option key={u} value={u}>{u}</option>
+                  ))}
+                </select>
+                <div className="flex gap-1.5">
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={quickProdRate}
+                    onChange={(e) => setQuickProdRate(Number(e.target.value))}
+                    placeholder="Rate"
+                    title="Default Selling Rate (₹)"
+                    className="w-16 px-2 py-2 text-xs bg-white border border-blue-200 rounded-xl font-bold"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    value={quickProdStock}
+                    onChange={(e) => setQuickProdStock(Number(e.target.value))}
+                    placeholder="Stock"
+                    title="Available / Opening Stock"
+                    className="w-20 px-2 py-2 text-xs bg-white border border-blue-200 rounded-xl font-bold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!quickProdName.trim()) return;
+                      const code = `BRK-${String(state.products.length + 1).padStart(3, '0')}`;
+                      const rUnit = (quickProdUnit === 'Bricks' ? 'Per Brick' : quickProdUnit === 'TON' ? 'Per TON' : quickProdUnit === 'KG' ? 'Per KG' : 'Per NOS') as SalesRateUnit;
+                      const created = addProduct({
+                        code,
+                        name: quickProdName.trim(),
+                        category: quickProdCat,
+                        unit: quickProdUnit,
+                        openingStock: Number(quickProdStock) || 0,
+                        minStock: 0,
+                        defaultSellingRate: Number(quickProdRate) || 0,
+                        defaultRateUnit: rUnit,
+                        status: 'Active',
+                      });
+                      setProductId(created.id);
+                      setSellingRate(created.defaultSellingRate);
+                      setRateUnit(created.defaultRateUnit);
+                      setQuickProdName('');
+                      setQuickProdStock(5000);
+                      setQuickProdOpen(false);
+                    }}
+                    className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl whitespace-nowrap"
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
             <div>
