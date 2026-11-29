@@ -69,7 +69,6 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Production Management',
     icon: <Factory className="w-4 h-4" />,
     children: [
-      { label: 'Production Entry', to: '/production/entry' },
       { label: 'Production History', to: '/production/history' },
     ],
   },
@@ -666,7 +665,7 @@ export const AppLayout: React.FC = () => {
                     {[
                       { label: 'Add Inward (Purchase)', to: '/inventory/register?new=inward', icon: <Boxes className="w-4 h-4 text-blue-600" /> },
                       { label: 'Add Outward / Sale', to: '/inventory/register?new=outward', icon: <Package className="w-4 h-4 text-emerald-600" /> },
-                      { label: 'Add Production Batch', to: '/production/entry', icon: <Factory className="w-4 h-4 text-amber-600" /> },
+                      { label: 'Add Production Batch', to: '/production/history?new=1', icon: <Factory className="w-4 h-4 text-amber-600" /> },
                       { label: 'Create Sales Invoice', to: '/inventory/register?new=outward', icon: <Receipt className="w-4 h-4 text-blue-600" /> },
                       { label: 'Create Purchase Bill', to: '/inventory/register?new=inward', icon: <FileText className="w-4 h-4 text-indigo-600" /> },
                       { label: 'Record Customer Receipt', to: '/sales/payments?new=1', icon: <Wallet className="w-4 h-4 text-emerald-600" /> },

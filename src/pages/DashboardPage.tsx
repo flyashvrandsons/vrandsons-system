@@ -149,7 +149,7 @@ export const DashboardPage: React.FC = () => {
         <div className="flex flex-wrap gap-2">
           {[
             { label: 'Add Raw Material Inward', to: '/inventory/inward?new=1', dark: true },
-            { label: 'Add Production', to: '/production/entry', dark: false },
+            { label: 'Add Production', to: '/production/history?new=1', dark: false },
             { label: 'Add Finished Outward', to: '/inventory/outward?new=1', dark: true },
             { label: 'Add Customer', to: '/parties/customers?new=1', dark: false },
             { label: 'Add Supplier', to: '/parties/suppliers?new=1', dark: false },

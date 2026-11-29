@@ -694,9 +694,8 @@ export const InwardOutwardPage: React.FC = () => {
       sortValue: (r) => r.referenceNumber,
       render: (r) => (
         <span
-          className={`font-mono text-xs font-bold ${
-            r.movementType === 'Raw Material Inward' ? 'text-blue-700' : 'text-purple-700'
-          }`}
+          className={`font-mono text-xs font-bold ${r.movementType === 'Raw Material Inward' ? 'text-blue-700' : 'text-purple-700'
+            }`}
         >
           {r.referenceNumber}
         </span>
@@ -708,11 +707,10 @@ export const InwardOutwardPage: React.FC = () => {
       sortValue: (r) => r.movementType,
       render: (r) => (
         <span
-          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-            r.movementType === 'Raw Material Inward'
-              ? 'bg-blue-50 text-blue-700 border border-blue-200'
-              : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-          }`}
+          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${r.movementType === 'Raw Material Inward'
+            ? 'bg-blue-50 text-blue-700 border border-blue-200'
+            : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+            }`}
         >
           {r.movementType === 'Raw Material Inward' ? (
             <ArrowDownToLine className="w-3 h-3" />
@@ -961,10 +959,10 @@ export const InwardOutwardPage: React.FC = () => {
           editingInward
             ? `Edit Inward & Purchase: ${editingInward.inwardNumber}`
             : editingOutward
-            ? `Edit Outward & Sales: ${editingOutward.outwardNumber}`
-            : activeTab === 'Inward'
-            ? 'New Raw Material Inward & Purchase'
-            : 'New Finished Brick Outward & Sales Invoice'
+              ? `Edit Outward & Sales: ${editingOutward.outwardNumber}`
+              : activeTab === 'Inward'
+                ? 'New Raw Material Inward & Purchase'
+                : 'New Finished Brick Outward & Sales Invoice'
         }
         subtitle="Complete commercial transaction, billing & logistics synchronization"
         maxWidth="5xl"

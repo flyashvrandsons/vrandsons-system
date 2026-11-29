@@ -42,7 +42,8 @@ export const App: React.FC = () => {
             <Route path="/inventory/movements" element={<StockMovementsPage />} />
 
             {/* Production */}
-            <Route path="/production/entry" element={<ProductionPage showEntryInitially />} />
+            <Route path="/production" element={<Navigate to="/production/history" replace />} />
+            <Route path="/production/entry" element={<Navigate to="/production/history?new=1" replace />} />
             <Route path="/production/history" element={<ProductionPage />} />
 
             {/* Products */}

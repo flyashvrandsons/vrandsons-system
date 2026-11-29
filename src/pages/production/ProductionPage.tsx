@@ -1,17 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Factory, Plus, Pencil, Trash2 } from 'lucide-react';
 import { useERP } from '../../context/ERPContext';
 import { ProductionTransaction } from '../../types/erp';
 import { formatDate, formatNumber, getTodayISO } from '../../utils/format';
 import { DataTable, Column } from '../../components/ui/DataTable';
 import { Modal } from '../../components/ui/Modal';
+import { useFormKeyboardNav } from '../../hooks/useFormKeyboardNav';
 
-interface ProductionPageProps {
-  showEntryInitially?: boolean;
-}
-
-export const ProductionPage: React.FC<ProductionPageProps> = ({ showEntryInitially = false }) => {
+export const ProductionPage: React.FC = () => {
   const { state, addProduct, createProduction, updateProduction, deleteProduction, requestConfirm } = useERP();
+  const [searchParams, setSearchParams] = useSearchParams();
+  useFormKeyboardNav();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<ProductionTransaction | null>(null);
@@ -30,6 +30,15 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ showEntryInitial
   const [totalManufactured, setTotalManufactured] = useState<number>(0);
   const [perfectlyReadyBricks, setPerfectlyReadyBricks] = useState<number>(0);
   const [remarks, setRemarks] = useState('');
+
+  useEffect(() => {
+    const n = searchParams.get('new');
+    if (n === '1' || n === 'batch' || n === 'true') {
+      resetForm();
+      setModalOpen(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams]);
 
   const damagedBricks = Math.max(0, (Number(totalManufactured) || 0) - (Number(perfectlyReadyBricks) || 0));
   const selectedProduct = state.products.find((p) => p.id === productId);
@@ -329,19 +338,17 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ showEntryInitial
         </div>
       </div>
 
-      <div className="flex justify-end gap-2 pt-2">
-        {modalOpen && (
-          <button
-            type="button"
-            onClick={() => setModalOpen(false)}
-            className="px-4 py-2 text-sm bg-slate-100 rounded-xl"
-          >
-            Cancel
-          </button>
-        )}
+      <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button
+          type="button"
+          onClick={() => setModalOpen(false)}
+          className="px-4 py-2 text-sm bg-slate-100 hover:bg-slate-200 rounded-xl font-medium transition-colors"
+        >
+          Cancel
+        </button>
         <button
           type="submit"
-          className="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl"
+          className="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-colors"
         >
           {editing ? 'Update Production Batch' : 'Record Production Batch'}
         </button>
@@ -355,31 +362,22 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ showEntryInitial
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">
             <Factory className="w-6 h-6 text-blue-600" />
-            {showEntryInitially ? 'Production Entry & Batches' : 'Production History'}
+            Production History
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Manual brick production counts. Adds Net Good Bricks directly to finished product inventory.
+            Audit log of manufactured brick batches, good bricks yield & damage records. Adds Net Good Bricks directly to inventory.
           </p>
         </div>
-        {!showEntryInitially && (
-          <button
-            onClick={() => {
-              resetForm();
-              setModalOpen(true);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold"
-          >
-            <Plus className="w-4 h-4" /> New Production Batch
-          </button>
-        )}
+        <button
+          onClick={() => {
+            resetForm();
+            setModalOpen(true);
+          }}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-all shadow-sm"
+        >
+          <Plus className="w-4 h-4" /> + Add Production Batch
+        </button>
       </div>
-
-      {showEntryInitially && !editing && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
-          <h2 className="text-base font-bold text-slate-900 mb-4">Record New Production Batch</h2>
-          {FormFields}
-        </div>
-      )}
 
       <DataTable
         data={rows}
@@ -397,10 +395,13 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ showEntryInitial
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editing ? `Edit Production (${editing.productionNumber})` : 'Record Production Batch'}
+        title={editing ? `Edit Production (${editing.productionNumber})` : 'Record New Production Batch'}
+        subtitle="Manual brick production counts. Adds Net Good Bricks directly to finished product inventory."
         maxWidth="4xl"
       >
-        {FormFields}
+        <div className="p-6">
+          {FormFields}
+        </div>
       </Modal>
     </div>
   );
