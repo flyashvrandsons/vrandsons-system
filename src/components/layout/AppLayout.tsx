@@ -331,24 +331,6 @@ export const AppLayout: React.FC = () => {
     }
   };
 
-  useLayoutEffect(() => {
-    const restoreScroll = () => {
-      const saved = globalSidebarScroll || parseInt(sessionStorage.getItem('erp_sidebar_scroll') || '0', 10);
-      if (desktopNavRef.current && saved > 0) {
-        desktopNavRef.current.scrollTop = saved;
-      }
-    };
-
-    restoreScroll();
-    const rafId = requestAnimationFrame(restoreScroll);
-    const timer = setTimeout(restoreScroll, 60);
-
-    return () => {
-      cancelAnimationFrame(rafId);
-      clearTimeout(timer);
-    };
-  }, [location.pathname]);
-
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
@@ -369,6 +351,29 @@ export const AppLayout: React.FC = () => {
     };
   });
 
+  useLayoutEffect(() => {
+    const restoreScroll = () => {
+      const saved = globalSidebarScroll || parseInt(sessionStorage.getItem('erp_sidebar_scroll') || '0', 10);
+      if (desktopNavRef.current && saved > 0) {
+        desktopNavRef.current.scrollTop = saved;
+      }
+      // Also ensure active link is smoothly kept inside visible scroll area
+      const activeLink = desktopNavRef.current?.querySelector('a[aria-current="page"]');
+      if (activeLink) {
+        (activeLink as HTMLElement).scrollIntoView({ block: 'nearest', behavior: 'instant' as ScrollBehavior });
+      }
+    };
+
+    restoreScroll();
+    const rafId = requestAnimationFrame(restoreScroll);
+    const timer = setTimeout(restoreScroll, 50);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearTimeout(timer);
+    };
+  }, [location.pathname, openGroups]);
+
   // Keep parent group open once a route inside it is visited
   useLayoutEffect(() => {
     const activeGroup = NAV_GROUPS.find((g) => g.children?.some((c) => c.to === location.pathname));
@@ -387,6 +392,11 @@ export const AppLayout: React.FC = () => {
   const [quickOpen, setQuickOpen] = useState(false);
 
   const toggleGroup = (id: string) => {
+    if (desktopNavRef.current) {
+      const top = desktopNavRef.current.scrollTop;
+      globalSidebarScroll = top;
+      sessionStorage.setItem('erp_sidebar_scroll', String(top));
+    }
     if (collapsed) {
       setCollapsed(false);
       setOpenGroups((prev) => {
