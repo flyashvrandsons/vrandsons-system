@@ -1935,6 +1935,7 @@ export function createDemoERPState(): ERPState {
     vehicles,
     vehicleExpenses,
     stockAdjustments: [],
+    tripVouchers: [],
     settings: DEFAULT_SETTINGS,
   };
 }
@@ -1957,6 +1958,7 @@ export function createEmptyERPState(): ERPState {
     vehicles: [],
     vehicleExpenses: [],
     stockAdjustments: [],
+    tripVouchers: [],
     settings: DEFAULT_SETTINGS,
   };
 }

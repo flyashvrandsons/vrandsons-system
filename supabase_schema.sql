@@ -374,6 +374,35 @@ ALTER TABLE adjustment_notes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE vehicle_expenses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE stock_adjustments ENABLE ROW LEVEL SECURITY;
 
+-- 18. ITEM INWARD-OUTWARD EXTENSIONS & TRIP VOUCHERS
+ALTER TABLE inward_transactions ADD COLUMN IF NOT EXISTS trip_no INTEGER;
+ALTER TABLE inward_transactions ADD COLUMN IF NOT EXISTS book_no TEXT DEFAULT '26-27';
+ALTER TABLE inward_transactions ADD COLUMN IF NOT EXISTS inward_slip_no TEXT DEFAULT '';
+ALTER TABLE inward_transactions ADD COLUMN IF NOT EXISTS loading_charges NUMERIC DEFAULT 0;
+
+ALTER TABLE outward_transactions ADD COLUMN IF NOT EXISTS trip_no INTEGER;
+ALTER TABLE outward_transactions ADD COLUMN IF NOT EXISTS book_no TEXT DEFAULT '26-27';
+ALTER TABLE outward_transactions ADD COLUMN IF NOT EXISTS outward_slip_no TEXT DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS trip_vouchers (
+    id TEXT PRIMARY KEY,
+    trip_no INTEGER NOT NULL,
+    book_no TEXT NOT NULL DEFAULT '26-27',
+    date DATE NOT NULL,
+    gadi_num TEXT NOT NULL DEFAULT '',
+    vehicle_id TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+    driver_name TEXT DEFAULT '',
+    inward_slip_no TEXT DEFAULT '',
+    outward_slip_no TEXT DEFAULT '',
+    inward_transaction_id TEXT REFERENCES inward_transactions(id) ON DELETE SET NULL,
+    outward_transaction_id TEXT REFERENCES outward_transactions(id) ON DELETE SET NULL,
+    expenses JSONB DEFAULT '[]'::jsonb,
+    total_expenses NUMERIC DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+ALTER TABLE trip_vouchers ENABLE ROW LEVEL SECURITY;
+
 -- Allow full read, insert, update, and hard delete access for authenticated / service operations
 DO $$ 
 DECLARE

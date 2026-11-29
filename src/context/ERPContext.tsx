@@ -21,6 +21,7 @@ import {
   StockAdjustment,
   SupplierPayment,
   ToastMessage,
+  TripVoucher,
   Vehicle,
   VehicleExpense,
   VehicleType,
@@ -30,6 +31,7 @@ import { createDemoERPState, createEmptyERPState } from '../data/demoData';
 import {
   generateId,
   getFinancialYear,
+  getTodayISO,
   nextDocNumber,
   toKg,
   computePurchaseSubtotal,
@@ -84,6 +86,10 @@ export interface InwardFormPayload {
   challanNumber: string;
   factoryDeliveryAddress: string;
   deliveryPerson: string;
+  tripNo?: number;
+  bookNo?: string;
+  inwardSlipNo?: string;
+  loadingCharges?: number;
   remarks?: string;
   // Optional initial payment on creation
   initialAmountPaid?: number;
@@ -123,11 +129,60 @@ export interface OutwardFormPayload {
   driverName: string;
   challanNumber: string;
   deliveryPerson: string;
+  tripNo?: number;
+  bookNo?: string;
+  outwardSlipNo?: string;
   remarks?: string;
   // Optional initial receipt on creation
   initialAmountReceived?: number;
   initialPaymentMode?: PaymentMode;
   initialPaymentRef?: string;
+}
+
+export interface UnifiedTripExpenseInput {
+  id?: string;
+  expenseDetail: string;
+  amount: number;
+  remark: string;
+  partyName: string;
+  paymentMode: PaymentMode;
+}
+
+export interface UnifiedItemInwardOutwardPayload {
+  bookNo: string;
+  tripNo: number;
+  gadiNum: string;
+  vehicleId?: string | null;
+  driverName: string;
+  inwardSlipNo?: string;
+  outwardSlipNo?: string;
+
+  // Inward part
+  hasInward: boolean;
+  inwardPartyId?: string;
+  inwardDate?: string;
+  inwardRawMaterialId?: string;
+  inwardUnit?: WeightUnit;
+  inwardQuantity?: number;
+  inwardPurchaseRate?: number;
+  inwardLoading?: number;
+  inwardPaymentMode?: PaymentMode;
+  inwardExistingId?: string;
+
+  // Expenses part
+  expenses: UnifiedTripExpenseInput[];
+
+  // Outward part
+  hasOutward: boolean;
+  outwardPartyId?: string;
+  outwardDate?: string;
+  outwardProductId?: string;
+  outwardQuantity?: number;
+  outwardUnit?: string;
+  outwardSellingRate?: number;
+  outwardPaymentMode?: PaymentMode;
+  outwardRemarks?: string;
+  outwardExistingId?: string;
 }
 
 export interface ConfirmDialogOptions {
@@ -198,6 +253,9 @@ interface ERPContextValue {
   deleteVehicleExpense: (id: string) => void;
   // Stock adjustments
   addStockAdjustment: (data: Omit<StockAdjustment, 'id' | 'adjustmentNumber'>) => boolean;
+  // Unified Item Inward-Outward Trip Voucher
+  saveUnifiedItemInwardOutward: (payload: UnifiedItemInwardOutwardPayload) => boolean;
+  deleteUnifiedTrip: (tripNo: number, inwardId?: string, outwardId?: string) => boolean;
   // Settings & Configurations
   updateSettings: (data: Partial<BusinessSettings>) => void;
   addPaymentMode: (mode: string) => void;
@@ -572,6 +630,10 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       challanNumber: payload.challanNumber,
       factoryDeliveryAddress: payload.factoryDeliveryAddress,
       deliveryPerson: payload.deliveryPerson,
+      tripNo: payload.tripNo,
+      bookNo: payload.bookNo,
+      inwardSlipNo: payload.inwardSlipNo,
+      loadingCharges: payload.loadingCharges,
       remarks: payload.remarks,
       createdAt: new Date().toISOString().slice(0, 10),
     };
@@ -726,6 +788,10 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               challanNumber: payload.challanNumber,
               factoryDeliveryAddress: payload.factoryDeliveryAddress,
               deliveryPerson: payload.deliveryPerson,
+              tripNo: payload.tripNo !== undefined ? payload.tripNo : i.tripNo,
+              bookNo: payload.bookNo !== undefined ? payload.bookNo : i.bookNo,
+              inwardSlipNo: payload.inwardSlipNo !== undefined ? payload.inwardSlipNo : i.inwardSlipNo,
+              loadingCharges: payload.loadingCharges !== undefined ? payload.loadingCharges : i.loadingCharges,
               remarks: payload.remarks,
             }
           : i
@@ -1039,6 +1105,9 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       driverName: payload.driverName,
       challanNumber: payload.challanNumber,
       deliveryPerson: payload.deliveryPerson,
+      tripNo: payload.tripNo,
+      bookNo: payload.bookNo,
+      outwardSlipNo: payload.outwardSlipNo,
       remarks: payload.remarks,
       createdAt: new Date().toISOString().slice(0, 10),
     };
@@ -1177,6 +1246,9 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               driverName: payload.driverName,
               challanNumber: payload.challanNumber,
               deliveryPerson: payload.deliveryPerson,
+              tripNo: payload.tripNo !== undefined ? payload.tripNo : o.tripNo,
+              bookNo: payload.bookNo !== undefined ? payload.bookNo : o.bookNo,
+              outwardSlipNo: payload.outwardSlipNo !== undefined ? payload.outwardSlipNo : o.outwardSlipNo,
               remarks: payload.remarks,
             }
           : o
@@ -1550,6 +1622,183 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return true;
   };
 
+  // ---------------- UNIFIED ITEM INWARD-OUTWARD (TRIP VOUCHER) ----------------
+  const saveUnifiedItemInwardOutward = (payload: UnifiedItemInwardOutwardPayload): boolean => {
+    let inwardSuccess = true;
+    let outwardSuccess = true;
+
+    // 1. Process Inward
+    if (payload.hasInward && payload.inwardPartyId && payload.inwardRawMaterialId && (payload.inwardQuantity || 0) > 0) {
+      const q = Number(payload.inwardQuantity) || 0;
+      const rate = Number(payload.inwardPurchaseRate) || 0;
+      const loading = Number(payload.inwardLoading) || 0;
+      const unit = payload.inwardUnit || 'TON';
+      const inwDate = payload.inwardDate || getTodayISO();
+
+      const inwPayload: InwardFormPayload = {
+        date: inwDate,
+        partyId: payload.inwardPartyId,
+        rawMaterialId: payload.inwardRawMaterialId,
+        quantity: q,
+        unit,
+        purchaseRate: rate,
+        rateUnit: unit === 'TON' ? 'Per TON' : 'Per KG',
+        discount: 0,
+        freightCharges: loading,
+        taxPercent: 0,
+        gstMode: 'NONE',
+        paymentDueDate: inwDate,
+        vehicleType: payload.vehicleId ? 'Own' : 'Hired',
+        vehicleId: payload.vehicleId || null,
+        vehicleNumber: payload.gadiNum.trim(),
+        driverName: payload.driverName.trim(),
+        challanNumber: payload.inwardSlipNo?.trim() || '',
+        factoryDeliveryAddress: state.settings.defaultFactoryAddress || '',
+        deliveryPerson: payload.driverName.trim(),
+        remarks: `Trip: ${payload.tripNo}${payload.inwardSlipNo ? ` | Slip: ${payload.inwardSlipNo}` : ''}`,
+        tripNo: payload.tripNo,
+        bookNo: payload.bookNo,
+        inwardSlipNo: payload.inwardSlipNo?.trim() || '',
+        loadingCharges: loading,
+        initialAmountPaid: payload.inwardPaymentMode ? (unit === 'TON' ? q * rate + loading : (q / 1000) * rate + loading) : undefined,
+        initialPaymentMode: payload.inwardPaymentMode || 'Cash',
+      };
+
+      if (payload.inwardExistingId) {
+        inwardSuccess = updateInwardAndPurchase(payload.inwardExistingId, inwPayload);
+      } else {
+        inwardSuccess = createInwardAndPurchase(inwPayload);
+      }
+    } else if (!payload.hasInward && payload.inwardExistingId) {
+      deleteInwardAndPurchase(payload.inwardExistingId);
+    }
+
+    if (!inwardSuccess) return false;
+
+    // 2. Process Outward
+    if (payload.hasOutward && payload.outwardPartyId && payload.outwardProductId && (payload.outwardQuantity || 0) > 0) {
+      const q = Number(payload.outwardQuantity) || 0;
+      const rate = Number(payload.outwardSellingRate) || 0;
+      const outDate = payload.outwardDate || getTodayISO();
+      const product = state.products.find((p) => p.id === payload.outwardProductId);
+
+      const outPayload: OutwardFormPayload = {
+        date: outDate,
+        partyId: payload.outwardPartyId,
+        deliveryAddressId: null,
+        productId: payload.outwardProductId,
+        quantity: q,
+        unit: payload.outwardUnit || product?.unit || 'PCS',
+        sellingRate: rate,
+        rateUnit: 'Per Brick',
+        discount: 0,
+        additionalCharges: 0,
+        taxPercent: 0,
+        gstMode: 'NONE',
+        paymentDueDate: outDate,
+        vehicleType: payload.vehicleId ? 'Own' : 'Hired',
+        vehicleId: payload.vehicleId || null,
+        vehicleNumber: payload.gadiNum.trim(),
+        driverName: payload.driverName.trim(),
+        challanNumber: payload.outwardSlipNo?.trim() || '',
+        deliveryPerson: payload.driverName.trim(),
+        remarks: payload.outwardRemarks?.trim() || `Trip: ${payload.tripNo}${payload.outwardSlipNo ? ` | Slip: ${payload.outwardSlipNo}` : ''}`,
+        tripNo: payload.tripNo,
+        bookNo: payload.bookNo,
+        outwardSlipNo: payload.outwardSlipNo?.trim() || '',
+        initialAmountReceived: payload.outwardPaymentMode ? q * rate : undefined,
+        initialPaymentMode: payload.outwardPaymentMode || 'Cash',
+      };
+
+      if (payload.outwardExistingId) {
+        outwardSuccess = updateOutwardAndInvoice(payload.outwardExistingId, outPayload);
+      } else {
+        outwardSuccess = createOutwardAndInvoice(outPayload);
+      }
+    } else if (!payload.hasOutward && payload.outwardExistingId) {
+      deleteOutwardAndInvoice(payload.outwardExistingId);
+    }
+
+    if (!outwardSuccess) return false;
+
+    // 3. Process Trip Expenses
+    if (payload.expenses && payload.expenses.length > 0) {
+      const date = payload.inwardDate || payload.outwardDate || getTodayISO();
+      const vehicleId = payload.vehicleId || state.vehicles.find((v) => v.vehicleNumber.toLowerCase() === payload.gadiNum.trim().toLowerCase())?.id || '';
+
+      if (vehicleId) {
+        payload.expenses.forEach((exp) => {
+          if (exp.amount > 0) {
+            const newExp: VehicleExpense = {
+              id: generateId('vexp'),
+              date,
+              financialYear: getFinancialYear(date),
+              vehicleId,
+              category: (exp.expenseDetail as any) || 'Other',
+              description: `Trip #${payload.tripNo}: ${exp.expenseDetail}`,
+              amount: Number(exp.amount),
+              remarks: `${exp.partyName ? `Party: ${exp.partyName} | ` : ''}${exp.remark || ''} (Trip #${payload.tripNo})`,
+            };
+            setState((prev) => ({ ...prev, vehicleExpenses: [newExp, ...prev.vehicleExpenses] }));
+            upsertVehicleExpenseInSupabase(newExp);
+          }
+        });
+      }
+    }
+
+    // 4. Record/Update Trip Voucher
+    const totalExp = (payload.expenses || []).reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+    const voucher: TripVoucher = {
+      id: generateId('trip'),
+      tripNo: payload.tripNo,
+      bookNo: payload.bookNo,
+      date: payload.inwardDate || payload.outwardDate || getTodayISO(),
+      gadiNum: payload.gadiNum.trim(),
+      vehicleId: payload.vehicleId || null,
+      driverName: payload.driverName.trim(),
+      inwardSlipNo: payload.inwardSlipNo || '',
+      outwardSlipNo: payload.outwardSlipNo || '',
+      expenses: (payload.expenses || []).map((e, idx) => ({
+        id: e.id || `exp-${idx}-${Date.now()}`,
+        expenseDetail: e.expenseDetail,
+        amount: Number(e.amount) || 0,
+        remark: e.remark || '',
+        partyName: e.partyName || '',
+        paymentMode: e.paymentMode || 'Cash',
+      })),
+      totalExpenses: totalExp,
+      createdAt: new Date().toISOString(),
+    };
+
+    setState((prev) => ({
+      ...prev,
+      tripVouchers: [voucher, ...prev.tripVouchers.filter((t) => t.tripNo !== payload.tripNo)],
+    }));
+
+    addToast({
+      type: 'success',
+      title: 'Item Inward-Outward Saved',
+      description: `Trip #${payload.tripNo} (${payload.bookNo}) recorded successfully`,
+    });
+    return true;
+  };
+
+  const deleteUnifiedTrip = (tripNo: number, inwardId?: string, outwardId?: string): boolean => {
+    if (inwardId) {
+      deleteInwardAndPurchase(inwardId);
+    }
+    if (outwardId) {
+      deleteOutwardAndInvoice(outwardId);
+    }
+    setState((prev) => ({
+      ...prev,
+      tripVouchers: prev.tripVouchers.filter((t) => t.tripNo !== tripNo),
+      vehicleExpenses: prev.vehicleExpenses.filter((e) => !e.description.includes(`Trip #${tripNo}`)),
+    }));
+    addToast({ type: 'success', title: 'Trip Deleted', description: `Trip #${tripNo} removed.` });
+    return true;
+  };
+
   // ---------------- SETTINGS ----------------
   const updateSettings = (data: Partial<BusinessSettings>) => {
     setState((prev) => {
@@ -1631,6 +1880,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateVehicleExpense,
         deleteVehicleExpense,
         addStockAdjustment,
+        saveUnifiedItemInwardOutward,
+        deleteUnifiedTrip,
         updateSettings,
         addPaymentMode,
       }}

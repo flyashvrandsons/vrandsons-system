@@ -179,6 +179,10 @@ export async function loadERPStateFromSupabase(): Promise<Partial<ERPState> | nu
       challanNumber: i.challan_number || '',
       factoryDeliveryAddress: i.factory_delivery_address || '',
       deliveryPerson: i.delivery_person || '',
+      tripNo: i.trip_no ? Number(i.trip_no) : undefined,
+      bookNo: i.book_no || undefined,
+      inwardSlipNo: i.inward_slip_no || '',
+      loadingCharges: Number(i.loading_charges) || 0,
       remarks: i.remarks || '',
       createdAt: i.created_at?.slice(0, 10) || i.date,
     }));
@@ -260,6 +264,9 @@ export async function loadERPStateFromSupabase(): Promise<Partial<ERPState> | nu
       driverName: o.driver_name || '',
       challanNumber: o.challan_number || '',
       deliveryPerson: o.delivery_person || '',
+      tripNo: o.trip_no ? Number(o.trip_no) : undefined,
+      bookNo: o.book_no || undefined,
+      outwardSlipNo: o.outward_slip_no || '',
       remarks: o.remarks || '',
       createdAt: o.created_at?.slice(0, 10) || o.date,
     }));
@@ -398,6 +405,7 @@ export async function loadERPStateFromSupabase(): Promise<Partial<ERPState> | nu
       adjustments,
       vehicleExpenses,
       stockAdjustments,
+      tripVouchers: [],
       ...(settings ? { settings: settings as any } : {}),
     };
   } catch (error) {
@@ -562,6 +570,10 @@ export async function upsertInwardAndBillInSupabase(inward: InwardTransaction, b
       driver_name: inward.driverName,
       factory_delivery_address: inward.factoryDeliveryAddress,
       delivery_person: inward.deliveryPerson,
+      trip_no: inward.tripNo || null,
+      book_no: inward.bookNo || null,
+      inward_slip_no: inward.inwardSlipNo || '',
+      loading_charges: inward.loadingCharges || 0,
       remarks: inward.remarks || '',
     });
 
@@ -639,6 +651,9 @@ export async function upsertOutwardAndInvoiceInSupabase(outward: OutwardTransact
       igst: invoice.igst,
       total_amount: outward.finalAmount,
       challan_number: outward.challanNumber,
+      trip_no: outward.tripNo || null,
+      book_no: outward.bookNo || null,
+      outward_slip_no: outward.outwardSlipNo || '',
       vehicle_type: outward.vehicleType,
       vehicle_id: outward.vehicleId,
       vehicle_number: outward.vehicleNumber,

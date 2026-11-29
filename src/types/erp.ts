@@ -119,6 +119,10 @@ export interface InwardTransaction {
   challanNumber: string;
   factoryDeliveryAddress: string;
   deliveryPerson: string;
+  tripNo?: number;
+  bookNo?: string;
+  inwardSlipNo?: string;
+  loadingCharges?: number;
   remarks?: string;
   createdAt: string;
   isSampleData?: boolean;
@@ -203,6 +207,9 @@ export interface OutwardTransaction {
   driverName: string;
   challanNumber: string;
   deliveryPerson: string;
+  tripNo?: number;
+  bookNo?: string;
+  outwardSlipNo?: string;
   remarks?: string;
   createdAt: string;
   isSampleData?: boolean;
@@ -385,6 +392,33 @@ export interface BusinessSettings {
   defaultPaymentTermsDays: number;
 }
 
+export interface TripExpenseEntry {
+  id: string;
+  expenseDetail: string;
+  amount: number;
+  remark: string;
+  partyName: string;
+  paymentMode: PaymentMode;
+}
+
+export interface TripVoucher {
+  id: string;
+  tripNo: number;
+  bookNo: string;
+  date: string;
+  gadiNum: string;
+  vehicleId?: string | null;
+  driverName: string;
+  inwardSlipNo?: string;
+  outwardSlipNo?: string;
+  inwardTransactionId?: string | null;
+  outwardTransactionId?: string | null;
+  expenses: TripExpenseEntry[];
+  totalExpenses: number;
+  createdAt: string;
+  isSampleData?: boolean;
+}
+
 export interface ERPState {
   companies: Company[];
   parties: Party[];
@@ -402,6 +436,7 @@ export interface ERPState {
   vehicles: Vehicle[];
   vehicleExpenses: VehicleExpense[];
   stockAdjustments: StockAdjustment[];
+  tripVouchers: TripVoucher[];
   settings: BusinessSettings;
 }
 
