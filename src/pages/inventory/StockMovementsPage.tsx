@@ -1,15 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeftRight } from 'lucide-react';
+import { ArrowLeftRight, Eye } from 'lucide-react';
 import { useERP } from '../../context/ERPContext';
 import { getStockMovementHistory, StockMovementRow } from '../../utils/calculations';
 import { formatDate, formatNumber } from '../../utils/format';
 import { DataTable, Column } from '../../components/ui/DataTable';
+import { StockMovementDetailModal } from '../../components/inventory/StockMovementDetailModal';
 
 export const StockMovementsPage: React.FC = () => {
   const { state } = useERP();
   const navigate = useNavigate();
   const [typeFilter, setTypeFilter] = useState('All');
+  const [selectedMovement, setSelectedMovement] = useState<StockMovementRow | null>(null);
 
   const movements = useMemo(() => {
     const all = getStockMovementHistory(state);
@@ -74,6 +76,23 @@ export const StockMovementsPage: React.FC = () => {
       ),
     },
     { key: 'remarks', header: 'Remarks', render: (r) => <span className="text-xs text-slate-500">{r.remarks}</span> },
+    {
+      key: 'actions',
+      header: 'Action',
+      align: 'center',
+      render: (r) => (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setSelectedMovement(r);
+          }}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold transition-all border border-blue-200/80 shadow-2xs cursor-pointer"
+        >
+          <Eye className="w-3.5 h-3.5" /> View
+        </button>
+      ),
+    },
   ];
 
   return (
@@ -84,7 +103,7 @@ export const StockMovementsPage: React.FC = () => {
           Stock Movement History
         </h1>
         <p className="text-sm text-slate-500 mt-0.5">
-          Complete audit trail of inward receipts, production consumption, brick output, dispatches & adjustments. Click any row to open the source module.
+          Complete audit trail of inward receipts, production consumption, brick output, dispatches & adjustments. Click any row or &quot;View&quot; to inspect all recorded details.
         </p>
       </div>
 
@@ -92,7 +111,7 @@ export const StockMovementsPage: React.FC = () => {
         data={movements}
         columns={columns}
         keyField={(r) => r.id}
-        onRowClick={(r) => navigate(r.sourceRoute)}
+        onRowClick={(r) => setSelectedMovement(r)}
         dateAccessor={(r) => r.date}
         searchPlaceholder="Search reference no., item, remarks..."
         searchFilter={(r, q) =>
@@ -114,6 +133,12 @@ export const StockMovementsPage: React.FC = () => {
             <option value="Stock Adjustment">Stock Adjustment</option>
           </select>
         }
+      />
+
+      <StockMovementDetailModal
+        open={Boolean(selectedMovement)}
+        onClose={() => setSelectedMovement(null)}
+        movement={selectedMovement}
       />
     </div>
   );

@@ -408,6 +408,7 @@ export function getVehicleStats(state: ERPState, vehicleId: string): VehicleStat
 
 export interface StockMovementRow {
   id: string;
+  sourceId: string;
   date: string;
   referenceNumber: string;
   movementType:
@@ -432,6 +433,7 @@ export interface StockMovementRow {
 export function getStockMovementHistory(state: ERPState): StockMovementRow[] {
   type RawEvent = {
     id: string;
+    sourceId: string;
     date: string;
     order: number;
     referenceNumber: string;
@@ -452,6 +454,7 @@ export function getStockMovementHistory(state: ERPState): StockMovementRow[] {
     const mat = state.rawMaterials.find((m) => m.id === t.rawMaterialId);
     events.push({
       id: `mv_in_${t.id}`,
+      sourceId: t.id,
       date: t.date,
       order: 1,
       referenceNumber: t.inwardNumber,
@@ -473,6 +476,7 @@ export function getStockMovementHistory(state: ERPState): StockMovementRow[] {
     if (p.rawMaterialId && p.normalizedConsumedKg > 0) {
       events.push({
         id: `mv_cons_${p.id}`,
+        sourceId: p.id,
         date: p.date,
         order: 2,
         referenceNumber: p.productionNumber,
@@ -489,6 +493,7 @@ export function getStockMovementHistory(state: ERPState): StockMovementRow[] {
     }
     events.push({
       id: `mv_prod_${p.id}`,
+      sourceId: p.id,
       date: p.date,
       order: 3,
       referenceNumber: p.productionNumber,
@@ -508,6 +513,7 @@ export function getStockMovementHistory(state: ERPState): StockMovementRow[] {
     const prod = state.products.find((pr) => pr.id === o.productId);
     events.push({
       id: `mv_out_${o.id}`,
+      sourceId: o.id,
       date: o.date,
       order: 4,
       referenceNumber: o.outwardNumber,
@@ -530,6 +536,7 @@ export function getStockMovementHistory(state: ERPState): StockMovementRow[] {
         : state.products.find((p) => p.id === adj.itemId)?.name ?? 'Product';
     events.push({
       id: `mv_adj_${adj.id}`,
+      sourceId: adj.id,
       date: adj.date,
       order: 5,
       referenceNumber: adj.adjustmentNumber,
@@ -565,6 +572,7 @@ export function getStockMovementHistory(state: ERPState): StockMovementRow[] {
 
     return {
       id: ev.id,
+      sourceId: ev.sourceId,
       date: ev.date,
       referenceNumber: ev.referenceNumber,
       movementType: ev.movementType,
