@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   ArrowDownToLine,
@@ -11,6 +11,8 @@ import {
   MapPin,
   Truck,
   CheckCircle2,
+  RotateCcw,
+  FileCheck,
 } from 'lucide-react';
 import { useERP } from '../../context/ERPContext';
 import {
@@ -254,65 +256,273 @@ export const InwardOutwardPage: React.FC = () => {
     ? (currentOutProductStock?.availableStock ?? 0) + editingOutward.quantity
     : currentOutProductStock?.availableStock ?? 0;
 
-  // Open New Form
+  // ------------------ DRAFT PERSISTENCE & DEFAULTS ------------------
+  const resetInwardToDefaults = () => {
+    const today = getTodayISO();
+    const defaultMat = state.rawMaterials[0];
+    const defaultOwnVeh = state.vehicles.find((v) => v.type === 'Own');
+    setInwDate(today);
+    setInwPartyId(suppliers[0]?.id || '');
+    setInwRawMaterialId(defaultMat?.id || '');
+    setInwQuantity(10);
+    setInwUnit(defaultMat?.preferredUnit || 'TON');
+    setInwPurchaseRate(defaultMat?.defaultRatePerTon || 900);
+    setInwRateUnit((defaultMat?.preferredUnit || 'TON') === 'KG' ? 'Per KG' : 'Per TON');
+    setInwDiscount(0);
+    setInwFreightCharges(0);
+    setInwGstMode(state.settings.gstEnabled ? state.settings.gstMode : 'NONE');
+    setInwTaxPercent(5);
+    setInwPaymentDueDate(addDaysISO(today, state.settings.defaultPaymentTermsDays || 15));
+    setInwVehicleType(state.settings.defaultVehicleType || 'Own');
+    setInwVehicleId(defaultOwnVeh?.id || '');
+    setInwVehicleNumber(defaultOwnVeh?.vehicleNumber || '');
+    setInwDriverName('');
+    setInwChallanNumber('');
+    handleReceivingPartyChange('__FACTORY__');
+    setInwRemarks('');
+    setInwInitialAmountPaid(0);
+    setInwInitialPaymentMode('Bank Transfer');
+    setInwInitialPaymentRef('');
+  };
+
+  const resetOutwardToDefaults = () => {
+    const today = getTodayISO();
+    const defaultCust = customers[0];
+    const defaultProd = state.products[0];
+    const defaultOwnVeh = state.vehicles.find((v) => v.type === 'Own');
+    setOutDate(today);
+    setOutPartyId(defaultCust?.id || '');
+    const addrs = defaultCust ? state.partyAddresses.filter((a) => a.partyId === defaultCust.id) : [];
+    setOutDeliveryAddressId(addrs[0]?.id || '');
+    setOutProductId(defaultProd?.id || '');
+    setOutQuantity(1000);
+    setOutSellingRate(defaultProd?.defaultSellingRate || 8);
+    setOutRateUnit(defaultProd?.defaultRateUnit || 'Per Brick');
+    setOutDiscount(0);
+    setOutAdditionalCharges(0);
+    setOutGstMode(state.settings.gstEnabled ? state.settings.gstMode : 'NONE');
+    setOutTaxPercent(5);
+    setOutDueDate(addDaysISO(today, state.settings.defaultPaymentTermsDays || 15));
+    setOutVehicleType(state.settings.defaultVehicleType || 'Own');
+    setOutVehicleId(defaultOwnVeh?.id || '');
+    setOutVehicleNumber(defaultOwnVeh?.vehicleNumber || '');
+    setOutDriverName('');
+    setOutChallanNumber('');
+    setOutDeliveryPerson(defaultCust?.contactPerson || defaultCust?.partyName || '');
+    setOutRemarks('');
+    setOutInitialAmountReceived(0);
+    setOutInitialPaymentMode('Bank Transfer');
+    setOutInitialPaymentRef('');
+  };
+
+  const loadInwardDraft = (): boolean => {
+    try {
+      const raw = localStorage.getItem('ankur_draft_inward_v1');
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (d.inwDate) setInwDate(d.inwDate);
+        if (d.inwPartyId !== undefined) setInwPartyId(d.inwPartyId);
+        if (d.inwRawMaterialId !== undefined) setInwRawMaterialId(d.inwRawMaterialId);
+        if (d.inwQuantity !== undefined) setInwQuantity(Number(d.inwQuantity) || 0);
+        if (d.inwUnit) setInwUnit(d.inwUnit);
+        if (d.inwPurchaseRate !== undefined) setInwPurchaseRate(Number(d.inwPurchaseRate) || 0);
+        if (d.inwRateUnit) setInwRateUnit(d.inwRateUnit);
+        if (d.inwDiscount !== undefined) setInwDiscount(Number(d.inwDiscount) || 0);
+        if (d.inwFreightCharges !== undefined) setInwFreightCharges(Number(d.inwFreightCharges) || 0);
+        if (d.inwGstMode) setInwGstMode(d.inwGstMode);
+        if (d.inwTaxPercent !== undefined) setInwTaxPercent(Number(d.inwTaxPercent) || 0);
+        if (d.inwPaymentDueDate) setInwPaymentDueDate(d.inwPaymentDueDate);
+        if (d.inwVehicleType) setInwVehicleType(d.inwVehicleType);
+        if (d.inwVehicleId !== undefined) setInwVehicleId(d.inwVehicleId);
+        if (d.inwVehicleNumber !== undefined) setInwVehicleNumber(d.inwVehicleNumber);
+        if (d.inwDriverName !== undefined) setInwDriverName(d.inwDriverName);
+        if (d.inwChallanNumber !== undefined) setInwChallanNumber(d.inwChallanNumber);
+        if (d.inwReceivingPartyId !== undefined) setInwReceivingPartyId(d.inwReceivingPartyId);
+        if (d.inwFactoryDeliveryAddress !== undefined) setInwFactoryDeliveryAddress(d.inwFactoryDeliveryAddress);
+        if (d.inwDeliveryPerson !== undefined) setInwDeliveryPerson(d.inwDeliveryPerson);
+        if (d.inwRemarks !== undefined) setInwRemarks(d.inwRemarks);
+        if (d.inwInitialAmountPaid !== undefined) setInwInitialAmountPaid(Number(d.inwInitialAmountPaid) || 0);
+        if (d.inwInitialPaymentMode) setInwInitialPaymentMode(d.inwInitialPaymentMode);
+        if (d.inwInitialPaymentRef !== undefined) setInwInitialPaymentRef(d.inwInitialPaymentRef);
+        return true;
+      }
+    } catch {
+      // ignore
+    }
+    return false;
+  };
+
+  const loadOutwardDraft = (): boolean => {
+    try {
+      const raw = localStorage.getItem('ankur_draft_outward_v1');
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (d.outDate) setOutDate(d.outDate);
+        if (d.outPartyId !== undefined) setOutPartyId(d.outPartyId);
+        if (d.outDeliveryAddressId !== undefined) setOutDeliveryAddressId(d.outDeliveryAddressId);
+        if (d.outProductId !== undefined) setOutProductId(d.outProductId);
+        if (d.outQuantity !== undefined) setOutQuantity(Number(d.outQuantity) || 0);
+        if (d.outSellingRate !== undefined) setOutSellingRate(Number(d.outSellingRate) || 0);
+        if (d.outRateUnit) setOutRateUnit(d.outRateUnit);
+        if (d.outDiscount !== undefined) setOutDiscount(Number(d.outDiscount) || 0);
+        if (d.outAdditionalCharges !== undefined) setOutAdditionalCharges(Number(d.outAdditionalCharges) || 0);
+        if (d.outGstMode) setOutGstMode(d.outGstMode);
+        if (d.outTaxPercent !== undefined) setOutTaxPercent(Number(d.outTaxPercent) || 0);
+        if (d.outDueDate) setOutDueDate(d.outDueDate);
+        if (d.outVehicleType) setOutVehicleType(d.outVehicleType);
+        if (d.outVehicleId !== undefined) setOutVehicleId(d.outVehicleId);
+        if (d.outVehicleNumber !== undefined) setOutVehicleNumber(d.outVehicleNumber);
+        if (d.outDriverName !== undefined) setOutDriverName(d.outDriverName);
+        if (d.outChallanNumber !== undefined) setOutChallanNumber(d.outChallanNumber);
+        if (d.outDeliveryPerson !== undefined) setOutDeliveryPerson(d.outDeliveryPerson);
+        if (d.outRemarks !== undefined) setOutRemarks(d.outRemarks);
+        if (d.outInitialAmountReceived !== undefined) setOutInitialAmountReceived(Number(d.outInitialAmountReceived) || 0);
+        if (d.outInitialPaymentMode) setOutInitialPaymentMode(d.outInitialPaymentMode);
+        if (d.outInitialPaymentRef !== undefined) setOutInitialPaymentRef(d.outInitialPaymentRef);
+        return true;
+      }
+    } catch {
+      // ignore
+    }
+    return false;
+  };
+
+  // Auto-save Inward draft to localStorage whenever fields change (only when not editing saved transaction)
+  useEffect(() => {
+    if (editingInward) return;
+    const draft = {
+      inwDate,
+      inwPartyId,
+      inwRawMaterialId,
+      inwQuantity,
+      inwUnit,
+      inwPurchaseRate,
+      inwRateUnit,
+      inwDiscount,
+      inwFreightCharges,
+      inwGstMode,
+      inwTaxPercent,
+      inwPaymentDueDate,
+      inwVehicleType,
+      inwVehicleId,
+      inwVehicleNumber,
+      inwDriverName,
+      inwChallanNumber,
+      inwReceivingPartyId,
+      inwFactoryDeliveryAddress,
+      inwDeliveryPerson,
+      inwRemarks,
+      inwInitialAmountPaid,
+      inwInitialPaymentMode,
+      inwInitialPaymentRef,
+    };
+    try {
+      localStorage.setItem('ankur_draft_inward_v1', JSON.stringify(draft));
+    } catch {
+      // ignore
+    }
+  }, [
+    editingInward,
+    inwDate,
+    inwPartyId,
+    inwRawMaterialId,
+    inwQuantity,
+    inwUnit,
+    inwPurchaseRate,
+    inwRateUnit,
+    inwDiscount,
+    inwFreightCharges,
+    inwGstMode,
+    inwTaxPercent,
+    inwPaymentDueDate,
+    inwVehicleType,
+    inwVehicleId,
+    inwVehicleNumber,
+    inwDriverName,
+    inwChallanNumber,
+    inwReceivingPartyId,
+    inwFactoryDeliveryAddress,
+    inwDeliveryPerson,
+    inwRemarks,
+    inwInitialAmountPaid,
+    inwInitialPaymentMode,
+    inwInitialPaymentRef,
+  ]);
+
+  // Auto-save Outward draft to localStorage whenever fields change
+  useEffect(() => {
+    if (editingOutward) return;
+    const draft = {
+      outDate,
+      outPartyId,
+      outDeliveryAddressId,
+      outProductId,
+      outQuantity,
+      outSellingRate,
+      outRateUnit,
+      outDiscount,
+      outAdditionalCharges,
+      outGstMode,
+      outTaxPercent,
+      outDueDate,
+      outVehicleType,
+      outVehicleId,
+      outVehicleNumber,
+      outDriverName,
+      outChallanNumber,
+      outDeliveryPerson,
+      outRemarks,
+      outInitialAmountReceived,
+      outInitialPaymentMode,
+      outInitialPaymentRef,
+    };
+    try {
+      localStorage.setItem('ankur_draft_outward_v1', JSON.stringify(draft));
+    } catch {
+      // ignore
+    }
+  }, [
+    editingOutward,
+    outDate,
+    outPartyId,
+    outDeliveryAddressId,
+    outProductId,
+    outQuantity,
+    outSellingRate,
+    outRateUnit,
+    outDiscount,
+    outAdditionalCharges,
+    outGstMode,
+    outTaxPercent,
+    outDueDate,
+    outVehicleType,
+    outVehicleId,
+    outVehicleNumber,
+    outDriverName,
+    outChallanNumber,
+    outDeliveryPerson,
+    outRemarks,
+    outInitialAmountReceived,
+    outInitialPaymentMode,
+    outInitialPaymentRef,
+  ]);
+
+  // Open New Form: preserves draft if present, otherwise defaults
   const openNewEntry = (type: 'Inward' | 'Outward') => {
     setActiveTab(type);
     setEditingInward(null);
     setEditingOutward(null);
-    const today = getTodayISO();
 
     if (type === 'Inward') {
-      const defaultMat = state.rawMaterials[0];
-      const defaultOwnVeh = state.vehicles.find((v) => v.type === 'Own');
-      setInwDate(today);
-      setInwPartyId(suppliers[0]?.id || '');
-      setInwRawMaterialId(defaultMat?.id || '');
-      setInwQuantity(10);
-      setInwUnit(defaultMat?.preferredUnit || 'TON');
-      setInwPurchaseRate(defaultMat?.defaultRatePerTon || 900);
-      setInwRateUnit((defaultMat?.preferredUnit || 'TON') === 'KG' ? 'Per KG' : 'Per TON');
-      setInwDiscount(0);
-      setInwFreightCharges(0);
-      setInwGstMode(state.settings.gstEnabled ? state.settings.gstMode : 'NONE');
-      setInwTaxPercent(5);
-      setInwPaymentDueDate(addDaysISO(today, state.settings.defaultPaymentTermsDays || 15));
-      setInwVehicleType(state.settings.defaultVehicleType || 'Own');
-      setInwVehicleId(defaultOwnVeh?.id || '');
-      setInwVehicleNumber(defaultOwnVeh?.vehicleNumber || '');
-      setInwDriverName('');
-      setInwChallanNumber('');
-      handleReceivingPartyChange('__FACTORY__');
-      setInwRemarks('');
-      setInwInitialAmountPaid(0);
-      setInwInitialPaymentMode('Bank Transfer');
-      setInwInitialPaymentRef('');
+      const hasDraft = loadInwardDraft();
+      if (!hasDraft && !inwPartyId) {
+        resetInwardToDefaults();
+      }
     } else {
-      const defaultCust = customers[0];
-      const defaultProd = state.products[0];
-      const defaultOwnVeh = state.vehicles.find((v) => v.type === 'Own');
-      setOutDate(today);
-      setOutPartyId(defaultCust?.id || '');
-      const addrs = defaultCust ? state.partyAddresses.filter((a) => a.partyId === defaultCust.id) : [];
-      setOutDeliveryAddressId(addrs[0]?.id || '');
-      setOutProductId(defaultProd?.id || '');
-      setOutQuantity(1000);
-      setOutSellingRate(defaultProd?.defaultSellingRate || 8);
-      setOutRateUnit(defaultProd?.defaultRateUnit || 'Per Brick');
-      setOutDiscount(0);
-      setOutAdditionalCharges(0);
-      setOutGstMode(state.settings.gstEnabled ? state.settings.gstMode : 'NONE');
-      setOutTaxPercent(5);
-      setOutDueDate(addDaysISO(today, state.settings.defaultPaymentTermsDays || 15));
-      setOutVehicleType(state.settings.defaultVehicleType || 'Own');
-      setOutVehicleId(defaultOwnVeh?.id || '');
-      setOutVehicleNumber(defaultOwnVeh?.vehicleNumber || '');
-      setOutDriverName('');
-      setOutChallanNumber('');
-      setOutDeliveryPerson(defaultCust?.contactPerson || defaultCust?.partyName || '');
-      setOutRemarks('');
-      setOutInitialAmountReceived(0);
-      setOutInitialPaymentMode('Bank Transfer');
-      setOutInitialPaymentRef('');
+      const hasDraft = loadOutwardDraft();
+      if (!hasDraft && !outPartyId) {
+        resetOutwardToDefaults();
+      }
     }
     setModalOpen(true);
   };
@@ -407,7 +617,13 @@ export const InwardOutwardPage: React.FC = () => {
     const ok = editingInward
       ? updateInwardAndPurchase(editingInward.id, payload)
       : createInwardAndPurchase(payload);
-    if (ok) setModalOpen(false);
+    if (ok) {
+      if (!editingInward) {
+        localStorage.removeItem('ankur_draft_inward_v1');
+        resetInwardToDefaults();
+      }
+      setModalOpen(false);
+    }
   };
 
   const handleOutwardSubmit = (e: React.FormEvent) => {
@@ -440,7 +656,13 @@ export const InwardOutwardPage: React.FC = () => {
     const ok = editingOutward
       ? updateOutwardAndInvoice(editingOutward.id, payload)
       : createOutwardAndInvoice(payload);
-    if (ok) setModalOpen(false);
+    if (ok) {
+      if (!editingOutward) {
+        localStorage.removeItem('ankur_draft_outward_v1');
+        resetOutwardToDefaults();
+      }
+      setModalOpen(false);
+    }
   };
 
   // ------------------ REGISTER DATA TABLE ROWS ------------------
@@ -750,29 +972,34 @@ export const InwardOutwardPage: React.FC = () => {
         <div className="p-6 space-y-5 overflow-y-auto max-h-[80vh]">
           {/* Top Segmented Tab Switcher (Only visible when creating new entry) */}
           {!editingInward && !editingOutward && (
-            <div className="flex items-center p-1 bg-slate-100 rounded-2xl border border-slate-200/80 max-w-md mx-auto">
-              <button
-                type="button"
-                onClick={() => openNewEntry('Inward')}
-                className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-bold rounded-xl transition-all ${
-                  activeTab === 'Inward'
-                    ? 'bg-white text-blue-700 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <ArrowDownToLine className="w-4 h-4" /> Inward (Purchase / Receipt)
-              </button>
-              <button
-                type="button"
-                onClick={() => openNewEntry('Outward')}
-                className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-bold rounded-xl transition-all ${
-                  activeTab === 'Outward'
-                    ? 'bg-white text-emerald-700 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <ArrowUpFromLine className="w-4 h-4" /> Outward (Sales / Dispatch)
-              </button>
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-1.5 bg-slate-100 rounded-2xl border border-slate-200/80 max-w-xl mx-auto">
+              <div className="flex items-center gap-1 w-full sm:flex-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('Inward')}
+                  className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-bold rounded-xl transition-all ${
+                    activeTab === 'Inward'
+                      ? 'bg-white text-blue-700 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <ArrowDownToLine className="w-4 h-4" /> Inward (Purchase / Receipt)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('Outward')}
+                  className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-bold rounded-xl transition-all ${
+                    activeTab === 'Outward'
+                      ? 'bg-white text-emerald-700 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <ArrowUpFromLine className="w-4 h-4" /> Outward (Sales / Dispatch)
+                </button>
+              </div>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-50/90 border border-amber-200/80 text-[11px] font-semibold text-amber-800">
+                <FileCheck className="w-3.5 h-3.5 text-amber-600" /> Draft Auto-Saved
+              </div>
             </div>
           )}
 
@@ -1515,20 +1742,37 @@ export const InwardOutwardPage: React.FC = () => {
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 text-sm bg-slate-100 rounded-xl font-medium"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs"
-                >
-                  {editingInward ? 'Update Inward & Bill' : 'Save Inward & Purchase Bill'}
-                </button>
+              <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                {!editingInward ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      localStorage.removeItem('ankur_draft_inward_v1');
+                      resetInwardToDefaults();
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-xl transition-colors border border-rose-200"
+                    title="Clear current draft fields and reset to defaults"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" /> Clear Draft
+                  </button>
+                ) : (
+                  <div />
+                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    className="px-4 py-2 text-sm bg-slate-100 hover:bg-slate-200 rounded-xl font-medium transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-colors"
+                  >
+                    {editingInward ? 'Update Inward & Bill' : 'Save Inward & Purchase Bill'}
+                  </button>
+                </div>
               </div>
             </form>
           )}
@@ -2077,20 +2321,37 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 text-sm bg-slate-100 rounded-xl font-medium"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs"
-                >
-                  {editingOutward ? 'Update Outward & Invoice' : 'Save Outward & Sales Invoice'}
-                </button>
+              <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                {!editingOutward ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      localStorage.removeItem('ankur_draft_outward_v1');
+                      resetOutwardToDefaults();
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-xl transition-colors border border-rose-200"
+                    title="Clear current draft fields and reset to defaults"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" /> Clear Draft
+                  </button>
+                ) : (
+                  <div />
+                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    className="px-4 py-2 text-sm bg-slate-100 hover:bg-slate-200 rounded-xl font-medium transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition-colors"
+                  >
+                    {editingOutward ? 'Update Outward & Invoice' : 'Save Outward & Sales Invoice'}
+                  </button>
+                </div>
               </div>
             </form>
           )}
