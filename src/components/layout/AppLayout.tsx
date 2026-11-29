@@ -38,6 +38,7 @@ import {
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { ToastContainer } from '../ui/ToastContainer';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { useFormKeyboardNav } from '../../hooks/useFormKeyboardNav';
 
 interface NavChild {
   label: string;
@@ -311,6 +312,7 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(({
 ));
 
 export const AppLayout: React.FC = () => {
+  useFormKeyboardNav();
   const { state } = useERP();
   const navigate = useNavigate();
   const location = useLocation();
