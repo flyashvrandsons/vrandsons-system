@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal } from '../ui/Modal';
+import { PaymentModeSelector } from '../ui/PaymentModeSelector';
 import { useERP } from '../../context/ERPContext';
 import { PaymentMode } from '../../types/erp';
 import { getPurchaseBillFinancials, getSalesInvoiceFinancials, round2 } from '../../utils/calculations';
@@ -229,21 +230,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               className="w-full px-3 py-2 text-sm font-bold border border-slate-200 rounded-xl"
             />
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Payment Mode *</label>
-            <select
-              value={paymentMode}
-              onChange={(e) => setPaymentMode(e.target.value as PaymentMode)}
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
-            >
-              <option value="Cash">Cash</option>
-              <option value="UPI">UPI</option>
-              <option value="Bank Transfer">Bank Transfer</option>
-              <option value="Cheque">Cheque</option>
-              <option value="Aangadiyu">Aangadiyu</option>
-              <option value="Other">Other</option>
-            </select>
-          </div>
+          <PaymentModeSelector
+            value={paymentMode}
+            onChange={(mode) => setPaymentMode(mode as PaymentMode)}
+          />
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">Reference / UTR / Cheque No.</label>
             <input

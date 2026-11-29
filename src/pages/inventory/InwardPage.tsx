@@ -24,6 +24,7 @@ import { DataTable, Column } from '../../components/ui/DataTable';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { Modal } from '../../components/ui/Modal';
 import { PartyFormModal } from '../../components/parties/PartyFormModal';
+import { PaymentModeSelector } from '../../components/ui/PaymentModeSelector';
 
 export const InwardPage: React.FC = () => {
   const { state, addRawMaterial, addVehicle, createInwardAndPurchase, updateInwardAndPurchase, deleteInwardAndPurchase, requestConfirm } =
@@ -582,17 +583,10 @@ export const InwardPage: React.FC = () => {
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Initial Amount Paid (Optional)</label>
                 <input type="number" min={0} step="0.01" value={initialAmountPaid || ''} onChange={(e) => setInitialAmountPaid(Number(e.target.value))} placeholder="0 (Unpaid)" className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl" />
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Payment Mode</label>
-                <select value={initialPaymentMode} onChange={(e) => setInitialPaymentMode(e.target.value as PaymentMode)} className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl">
-                  <option value="Bank Transfer">Bank Transfer</option>
-                  <option value="Cash">Cash</option>
-                  <option value="UPI">UPI</option>
-                  <option value="Cheque">Cheque</option>
-                  <option value="Aangadiyu">Aangadiyu</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
+              <PaymentModeSelector
+                value={initialPaymentMode}
+                onChange={(mode) => setInitialPaymentMode(mode as PaymentMode)}
+              />
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Payment Reference</label>
                 <input value={initialPaymentRef} onChange={(e) => setInitialPaymentRef(e.target.value)} placeholder="UTR / Ref No." className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl" />

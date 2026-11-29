@@ -52,6 +52,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   productUnits: ['PCS', 'Bricks', 'TON', 'NOS', 'KG'],
   materialCategories: ['Flyash', 'Cement', 'Sand', 'Chemical', 'Other'],
   productCategories: ['Flyash Bricks', 'Paver Blocks', 'Solid Blocks', 'Other'],
+  paymentModes: ['Bank Transfer', 'Cash', 'UPI', 'Cheque', 'Aangadiyu', 'Other'],
   defaultMinRawStockKg: 0,
   defaultMinProductStock: 0,
   defaultFactoryAddress: '',

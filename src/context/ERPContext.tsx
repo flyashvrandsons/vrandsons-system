@@ -57,6 +57,7 @@ import {
   upsertSupplierPaymentInSupabase,
   upsertVehicleExpenseInSupabase,
   upsertAdjustmentInSupabase,
+  upsertSettingsInSupabase,
   deleteRecordFromSupabase,
 } from '../services/supabaseService';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -197,8 +198,9 @@ interface ERPContextValue {
   deleteVehicleExpense: (id: string) => void;
   // Stock adjustments
   addStockAdjustment: (data: Omit<StockAdjustment, 'id' | 'adjustmentNumber'>) => boolean;
-  // Settings
+  // Settings & Configurations
   updateSettings: (data: Partial<BusinessSettings>) => void;
+  addPaymentMode: (mode: string) => void;
 }
 
 const ERPContext = createContext<ERPContextValue | null>(null);
@@ -1550,9 +1552,32 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // ---------------- SETTINGS ----------------
   const updateSettings = (data: Partial<BusinessSettings>) => {
-    setState((prev) => ({ ...prev, settings: { ...prev.settings, ...data } }));
+    setState((prev) => {
+      const updated = { ...prev.settings, ...data };
+      upsertSettingsInSupabase(updated);
+      return { ...prev, settings: updated };
+    });
     addToast({ type: 'success', title: 'Settings saved' });
   };
+
+  const addPaymentMode = useCallback(
+    (mode: string) => {
+      const trimmed = mode.trim();
+      if (!trimmed) return;
+      setState((prev) => {
+        const existing = prev.settings.paymentModes || ['Bank Transfer', 'Cash', 'UPI', 'Cheque', 'Aangadiyu', 'Other'];
+        if (existing.some((m) => m.toLowerCase() === trimmed.toLowerCase())) {
+          return prev;
+        }
+        const updatedModes = [...existing, trimmed];
+        const updatedSettings = { ...prev.settings, paymentModes: updatedModes };
+        upsertSettingsInSupabase(updatedSettings);
+        return { ...prev, settings: updatedSettings };
+      });
+      addToast({ type: 'success', title: 'Payment mode added', description: trimmed });
+    },
+    [addToast]
+  );
 
   return (
     <ERPContext.Provider
@@ -1607,6 +1632,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteVehicleExpense,
         addStockAdjustment,
         updateSettings,
+        addPaymentMode,
       }}
     >
       {children}

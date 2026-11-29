@@ -6,6 +6,7 @@ import { GstMode, VehicleType } from '../../types/erp';
 export const SettingsPage: React.FC = () => {
   const { state, updateSettings, resetDemoData, clearAllData, requestConfirm } = useERP();
   const [form, setForm] = useState(state.settings);
+  const [newPaymentMode, setNewPaymentMode] = useState('');
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -190,6 +191,79 @@ export const SettingsPage: React.FC = () => {
               <label className="block text-xs font-semibold text-slate-600 mb-1">Default Payment Terms (Days)</label>
               <input type="number" value={form.defaultPaymentTermsDays} onChange={(e) => setForm({ ...form, defaultPaymentTermsDays: Number(e.target.value) })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
             </div>
+          </div>
+        </div>
+
+        {/* Payment Modes Configuration */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4 shadow-xs">
+          <div className="border-b border-slate-100 pb-2">
+            <h2 className="text-base font-bold text-slate-900">Payment Modes & Methods</h2>
+            <p className="text-xs text-slate-500 mt-0.5">Manage custom payment modes used across Inward, Outward, and Payment settlement dialogs.</p>
+          </div>
+
+          <div className="flex flex-wrap gap-2 items-center">
+            {(form.paymentModes || ['Bank Transfer', 'Cash', 'UPI', 'Cheque', 'Aangadiyu', 'Other']).map((mode) => (
+              <span
+                key={mode}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-semibold border border-slate-200 shadow-2xs"
+              >
+                {mode}
+                {!['Bank Transfer', 'Cash'].includes(mode) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForm({
+                        ...form,
+                        paymentModes: (form.paymentModes || []).filter((m) => m !== mode),
+                      });
+                    }}
+                    className="text-slate-400 hover:text-rose-600 font-bold ml-1 transition-colors"
+                    title="Remove mode"
+                  >
+                    ×
+                  </button>
+                )}
+              </span>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2 max-w-md pt-1">
+            <input
+              type="text"
+              value={newPaymentMode}
+              onChange={(e) => setNewPaymentMode(e.target.value)}
+              placeholder="e.g. RTGS, NEFT, Demand Draft..."
+              className="flex-1 px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  if (newPaymentMode.trim()) {
+                    const trimmed = newPaymentMode.trim();
+                    const existing = form.paymentModes || ['Bank Transfer', 'Cash', 'UPI', 'Cheque', 'Aangadiyu', 'Other'];
+                    if (!existing.includes(trimmed)) {
+                      setForm({ ...form, paymentModes: [...existing, trimmed] });
+                    }
+                    setNewPaymentMode('');
+                  }
+                }
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (newPaymentMode.trim()) {
+                  const trimmed = newPaymentMode.trim();
+                  const existing = form.paymentModes || ['Bank Transfer', 'Cash', 'UPI', 'Cheque', 'Aangadiyu', 'Other'];
+                  if (!existing.includes(trimmed)) {
+                    setForm({ ...form, paymentModes: [...existing, trimmed] });
+                  }
+                  setNewPaymentMode('');
+                }
+              }}
+              className="px-4 py-2 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-xl text-xs font-bold border border-blue-200"
+            >
+              + Add Mode
+            </button>
           </div>
         </div>
 

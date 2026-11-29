@@ -17,6 +17,7 @@ import {
   AdjustmentNote,
   VehicleExpense,
   StockAdjustment,
+  BusinessSettings,
 } from '../types/erp';
 
 // Load full state from Supabase
@@ -41,6 +42,7 @@ export async function loadERPStateFromSupabase(): Promise<Partial<ERPState> | nu
       adjustmentsRes,
       vehicleExpensesRes,
       stockAdjustmentsRes,
+      settingsRes,
     ] = await Promise.all([
       supabase.from('companies').select('*'),
       supabase.from('parties').select('*'),
@@ -58,6 +60,7 @@ export async function loadERPStateFromSupabase(): Promise<Partial<ERPState> | nu
       supabase.from('adjustment_notes').select('*'),
       supabase.from('vehicle_expenses').select('*'),
       supabase.from('stock_adjustments').select('*'),
+      supabase.from('business_settings').select('*').limit(1),
     ]);
 
     const parties: Party[] = (partiesRes.data || []).map((p: any) => ({
@@ -361,6 +364,23 @@ export async function loadERPStateFromSupabase(): Promise<Partial<ERPState> | nu
       remarks: sa.reason || '',
     }));
 
+    let settings: any = undefined;
+    if (settingsRes.data && settingsRes.data[0]) {
+      const s = settingsRes.data[0];
+      settings = {
+        businessName: s.company_name || 'V R and Sons',
+        financialYear: s.financial_year || 'FY 2026-27',
+        gstin: s.gstin || '',
+        factoryAddress: s.address || '',
+        phone: s.phone || '',
+        email: s.email || '',
+        bankName: s.bank_name || '',
+        accountNumber: s.bank_account_no || '',
+        ifscCode: s.bank_ifsc || '',
+        paymentModes: s.payment_modes || ['Bank Transfer', 'Cash', 'UPI', 'Cheque', 'Aangadiyu', 'Other'],
+      };
+    }
+
     return {
       companies,
       parties,
@@ -378,6 +398,7 @@ export async function loadERPStateFromSupabase(): Promise<Partial<ERPState> | nu
       adjustments,
       vehicleExpenses,
       stockAdjustments,
+      ...(settings ? { settings: settings as any } : {}),
     };
   } catch (error) {
     console.error('Failed to load state from Supabase:', error);
@@ -725,6 +746,29 @@ export async function upsertAdjustmentInSupabase(adj: AdjustmentNote) {
     });
   } catch (e) {
     console.error('upsertAdjustmentInSupabase error:', e);
+  }
+}
+
+export async function upsertSettingsInSupabase(settings: BusinessSettings) {
+  if (!isSupabaseConfigured) return;
+  try {
+    await supabase.from('business_settings').upsert({
+      id: 'settings_default',
+      company_name: settings.businessName,
+      financial_year: settings.financialYear,
+      gstin: settings.gstin,
+      pan: settings.gstin ? settings.gstin.slice(2, 12) : '',
+      address: settings.factoryAddress,
+      phone: settings.phone,
+      email: settings.email,
+      bank_name: settings.bankName,
+      bank_account_no: settings.accountNumber,
+      bank_ifsc: settings.ifscCode,
+      payment_modes: settings.paymentModes || ['Bank Transfer', 'Cash', 'UPI', 'Cheque', 'Aangadiyu', 'Other'],
+      updated_at: new Date().toISOString(),
+    });
+  } catch (e) {
+    console.error('upsertSettingsInSupabase error:', e);
   }
 }
 

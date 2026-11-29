@@ -4,7 +4,7 @@ export type WeightUnit = 'KG' | 'TON';
 export type PurchaseRateUnit = 'Per KG' | 'Per TON';
 export type SalesRateUnit = 'Per Brick' | 'Per 1000 Bricks' | 'Per NOS' | 'Per TON' | 'Per KG';
 export type VehicleType = 'Own' | 'Hired';
-export type PaymentMode = 'Cash' | 'UPI' | 'Bank Transfer' | 'Cheque' | 'Aangadiyu' | 'Other';
+export type PaymentMode = 'Cash' | 'UPI' | 'Bank Transfer' | 'Cheque' | 'Aangadiyu' | 'Other' | string;
 export type PaymentStatus = 'Paid' | 'Partial' | 'Unpaid' | 'Overdue';
 export type VehicleExpenseCategory = 'Fuel' | 'Maintenance' | 'Repair' | 'Insurance' | 'Permit' | 'Manage' | 'Other';
 export type AdjustmentType = 'Credit Note' | 'Debit Note';
@@ -375,6 +375,7 @@ export interface BusinessSettings {
   productUnits: string[];
   materialCategories: string[];
   productCategories: string[];
+  paymentModes: string[];
   defaultMinRawStockKg: number;
   defaultMinProductStock: number;
   // Operational defaults
