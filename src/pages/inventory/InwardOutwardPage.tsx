@@ -43,7 +43,6 @@ import { Modal } from '../../components/ui/Modal';
 import { PartyFormModal } from '../../components/parties/PartyFormModal';
 import { PaymentModeSelector } from '../../components/ui/PaymentModeSelector';
 import { StockMovementDetailModal } from '../../components/inventory/StockMovementDetailModal';
-import { ItemInwardOutwardModal } from '../../components/inventory/ItemInwardOutwardModal';
 
 export const InwardOutwardPage: React.FC = () => {
   const {
@@ -66,11 +65,6 @@ export const InwardOutwardPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Navigation / Modal States
-  const [unifiedModalOpen, setUnifiedModalOpen] = useState(false);
-  const [editTripNo, setEditTripNo] = useState<number | undefined>(undefined);
-  const [editInwardId, setEditInwardId] = useState<string | undefined>(undefined);
-  const [editOutwardId, setEditOutwardId] = useState<string | undefined>(undefined);
-
   const [modalOpen, setModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'Inward' | 'Outward'>('Inward');
   const [editingInward, setEditingInward] = useState<InwardTransaction | null>(null);
@@ -79,11 +73,11 @@ export const InwardOutwardPage: React.FC = () => {
 
   React.useEffect(() => {
     const n = searchParams.get('new');
-    if (n) {
-      setEditTripNo(undefined);
-      setEditInwardId(undefined);
-      setEditOutwardId(undefined);
-      setUnifiedModalOpen(true);
+    if (n === 'inward' || n === '1') {
+      openNewEntry('Inward');
+      setSearchParams({}, { replace: true });
+    } else if (n === 'outward') {
+      openNewEntry('Outward');
       setSearchParams({}, { replace: true });
     }
   }, [searchParams]);
@@ -602,12 +596,7 @@ export const InwardOutwardPage: React.FC = () => {
               <>
                 <button
                   type="button"
-                  onClick={() => {
-                    setEditTripNo(inwMatch.tripNo);
-                    setEditInwardId(inwMatch.id);
-                    setEditOutwardId(undefined);
-                    setUnifiedModalOpen(true);
-                  }}
+                  onClick={() => openEditInward(inwMatch)}
                   className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-slate-100 transition-all"
                   title="Edit Inward"
                 >
@@ -635,13 +624,8 @@ export const InwardOutwardPage: React.FC = () => {
               <>
                 <button
                   type="button"
-                  onClick={() => {
-                    setEditTripNo(outMatch.tripNo);
-                    setEditInwardId(undefined);
-                    setEditOutwardId(outMatch.id);
-                    setUnifiedModalOpen(true);
-                  }}
-                  className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-slate-100 transition-all"
+                  onClick={() => openEditOutward(outMatch)}
+                  className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-slate-100 transition-all"
                   title="Edit Outward"
                 >
                   <Pencil className="w-3.5 h-3.5" />
@@ -687,15 +671,17 @@ export const InwardOutwardPage: React.FC = () => {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => {
-              setEditTripNo(undefined);
-              setEditInwardId(undefined);
-              setEditOutwardId(undefined);
-              setUnifiedModalOpen(true);
-            }}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-sky-700 via-sky-800 to-sky-900 hover:from-sky-800 hover:to-sky-950 text-white text-xs font-bold transition-all shadow-md hover:shadow-lg"
+            onClick={() => openNewEntry('Inward')}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-sm"
           >
-            <Plus className="w-4 h-4" /> + Item Inward-Outward (New Entry)
+            <ArrowDownToLine className="w-4 h-4" /> + Inward Entry (Purchase)
+          </button>
+          <button
+            type="button"
+            onClick={() => openNewEntry('Outward')}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-sm"
+          >
+            <ArrowUpFromLine className="w-4 h-4" /> + Outward Entry (Sales)
           </button>
         </div>
       </div>
@@ -2123,20 +2109,6 @@ export const InwardOutwardPage: React.FC = () => {
             setOutPartyId(p.id);
           }
         }}
-      />
-
-      {/* Unified Item Inward-Outward Desktop Voucher Modal */}
-      <ItemInwardOutwardModal
-        isOpen={unifiedModalOpen}
-        onClose={() => {
-          setUnifiedModalOpen(false);
-          setEditTripNo(undefined);
-          setEditInwardId(undefined);
-          setEditOutwardId(undefined);
-        }}
-        editTripNo={editTripNo}
-        editInwardId={editInwardId}
-        editOutwardId={editOutwardId}
       />
     </div>
   );
