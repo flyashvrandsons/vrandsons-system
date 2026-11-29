@@ -951,8 +951,8 @@ export const InwardPage: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Challan Number *</label>
-              <input required value={challanNumber} onChange={(e) => setChallanNumber(e.target.value)} placeholder="Manual challan no." className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Challan Number (Optional)</label>
+              <input value={challanNumber} onChange={(e) => setChallanNumber(e.target.value)} placeholder="Optional challan no." className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
             </div>
 
             <div>
