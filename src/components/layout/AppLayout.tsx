@@ -221,10 +221,9 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(({
                 setMobileOpen(false);
               }}
               className={({ isActive }) =>
-                `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                  isActive
-                    ? 'bg-[#111827] text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${isActive
+                  ? 'bg-[#111827] text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
                 }`
               }
               title={collapsed ? group.label : undefined}
@@ -243,11 +242,10 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(({
             <button
               type="button"
               onClick={() => toggleGroup(group.id)}
-              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                isAnyChildActive
-                  ? 'bg-blue-50/90 text-blue-700 font-semibold'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
-              }`}
+              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${isAnyChildActive
+                ? 'bg-blue-50/90 text-blue-700 font-semibold'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                }`}
               title={collapsed ? group.label : undefined}
             >
               <span className="flex items-center gap-3 min-w-0">
@@ -275,10 +273,9 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(({
                       setMobileOpen(false);
                     }}
                     className={({ isActive }) =>
-                      `block px-3 py-1.5 rounded-lg text-[13px] transition-all ${
-                        isActive
-                          ? 'bg-[#111827] text-white font-semibold shadow-xs'
-                          : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100/70'
+                      `block px-3 py-1.5 rounded-lg text-[13px] transition-all ${isActive
+                        ? 'bg-[#111827] text-white font-semibold shadow-xs'
+                        : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100/70'
                       }`
                     }
                   >
@@ -297,9 +294,8 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(({
       <div className="p-3 m-2.5 rounded-2xl bg-slate-50 border border-slate-200/70 text-xs">
         <div className="flex items-center justify-between text-slate-600 font-semibold">
           <span>{financialYear}</span>
-          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-            isSupabaseConfigured ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'
-          }`}>
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isSupabaseConfigured ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'
+            }`}>
             {isSupabaseConfigured ? 'SUPABASE' : 'LOCALSTORAGE'}
           </span>
         </div>
@@ -542,9 +538,8 @@ export const AppLayout: React.FC = () => {
     <div className="min-h-screen flex bg-[#f4f7fb] text-slate-900">
       {/* Desktop Sidebar */}
       <aside
-        className={`no-print hidden lg:block shrink-0 sticky top-0 h-screen transition-all duration-200 ${
-          collapsed ? 'w-[72px]' : 'w-64'
-        }`}
+        className={`no-print hidden lg:block shrink-0 sticky top-0 h-screen transition-all duration-200 ${collapsed ? 'w-[72px]' : 'w-64'
+          }`}
       >
         <SidebarContent
           collapsed={collapsed}
@@ -734,9 +729,8 @@ export const AppLayout: React.FC = () => {
                             className="w-full px-4 py-3 text-left hover:bg-slate-50 flex items-start gap-3"
                           >
                             <AlertTriangle
-                              className={`w-4 h-4 mt-0.5 shrink-0 ${
-                                n.type === 'danger' ? 'text-rose-600' : 'text-amber-500'
-                              }`}
+                              className={`w-4 h-4 mt-0.5 shrink-0 ${n.type === 'danger' ? 'text-rose-600' : 'text-amber-500'
+                                }`}
                             />
                             <div>
                               <p className="text-xs font-semibold text-slate-900">{n.title}</p>
