@@ -29,6 +29,7 @@ import { DataTable, Column } from '../../components/ui/DataTable';
 import { Modal } from '../../components/ui/Modal';
 import { PartyFormModal } from '../../components/parties/PartyFormModal';
 import { PaymentModal } from '../../components/payments/PaymentModal';
+import { PartyStatementPrintModal } from '../../components/billing/PartyStatementPrintModal';
 import { PartyAddress } from '../../types/erp';
 
 type HistoryTab =
@@ -873,112 +874,11 @@ export const PartyProfilePage: React.FC = () => {
       </Modal>
 
       {/* Printable Party Account Statement Modal */}
-      {statementOpen && (
-        <div className="fixed inset-0 z-[95] bg-slate-900/60 overflow-y-auto p-4 print:p-0 print:bg-white print:static">
-          <div className="max-w-4xl mx-auto bg-white rounded-3xl p-8 shadow-2xl print-container">
-            <div className="no-print flex items-center justify-between pb-4 mb-6 border-b border-slate-200">
-              <h3 className="text-lg font-bold text-slate-900">Party Account Statement Preview</h3>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold"
-                >
-                  <Printer className="w-4 h-4" /> Print / Save PDF
-                </button>
-                <button
-                  onClick={() => setStatementOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-
-            {/* Statement Header */}
-            <div className="flex justify-between items-start border-b-2 border-slate-900 pb-4">
-              <div>
-                <h1 className="text-xl font-extrabold text-slate-900">{state.settings.businessName}</h1>
-                <p className="text-xs text-slate-600">
-                  {state.settings.factoryAddress}, {state.settings.city}, {state.settings.state} -{' '}
-                  {state.settings.pinCode}
-                </p>
-                <p className="text-xs text-slate-600">
-                  GSTIN: {state.settings.gstin} | Phone: {state.settings.phone}
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-sm font-extrabold uppercase tracking-wider text-blue-700">
-                  PARTY ACCOUNT STATEMENT
-                </p>
-                <p className="text-xs text-slate-600">Generated: {formatDate(new Date().toISOString().slice(0, 10))}</p>
-                <p className="text-xs text-slate-600">Financial Year: {state.settings.financialYear}</p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 my-4 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-              <div>
-                <p className="font-bold text-slate-500 uppercase">Party Details</p>
-                <p className="text-sm font-bold text-slate-900 mt-1">{party.partyName}</p>
-                <p>{company ? company.name : 'Other / No Company'}</p>
-                <p>
-                  {party.city}, {party.state} {party.pinCode}
-                </p>
-                <p>Mobile: {party.mobile}</p>
-                {party.gstNumber && <p>GSTIN: {party.gstNumber}</p>}
-              </div>
-              <div className="space-y-1">
-                <p className="font-bold text-slate-500 uppercase">Account Position (Strictly Separate)</p>
-                <div className="flex justify-between">
-                  <span>Outstanding Receivable:</span>
-                  <span className="font-bold text-emerald-700">{formatINR(summary.outstandingReceivable)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Outstanding Payable:</span>
-                  <span className="font-bold text-rose-600">{formatINR(summary.outstandingPayable)}</span>
-                </div>
-                <div className="flex justify-between pt-1 border-t border-slate-300 font-bold">
-                  <span>Net Position ({summary.balanceDirection}):</span>
-                  <span>{formatINR(summary.netBalance)}</span>
-                </div>
-              </div>
-            </div>
-
-            <table className="w-full text-xs border-collapse border border-slate-300 mt-4">
-              <thead>
-                <tr className="bg-slate-100">
-                  <th className="border border-slate-300 px-2 py-1.5 text-left">Date</th>
-                  <th className="border border-slate-300 px-2 py-1.5 text-left">Txn No.</th>
-                  <th className="border border-slate-300 px-2 py-1.5 text-left">Type</th>
-                  <th className="border border-slate-300 px-2 py-1.5 text-left">Description</th>
-                  <th className="border border-slate-300 px-2 py-1.5 text-right">Amount</th>
-                  <th className="border border-slate-300 px-2 py-1.5 text-right">Paid/Recv</th>
-                  <th className="border border-slate-300 px-2 py-1.5 text-right">Pending</th>
-                </tr>
-              </thead>
-              <tbody>
-                {transactions.map((t) => (
-                  <tr key={t.id}>
-                    <td className="border border-slate-300 px-2 py-1.5">{formatDate(t.date)}</td>
-                    <td className="border border-slate-300 px-2 py-1.5 font-mono">{t.txnNumber}</td>
-                    <td className="border border-slate-300 px-2 py-1.5">{t.type}</td>
-                    <td className="border border-slate-300 px-2 py-1.5">{t.description}</td>
-                    <td className="border border-slate-300 px-2 py-1.5 text-right">{formatINR(t.totalAmount)}</td>
-                    <td className="border border-slate-300 px-2 py-1.5 text-right">
-                      {formatINR(t.paidReceivedAmount)}
-                    </td>
-                    <td className="border border-slate-300 px-2 py-1.5 text-right">{formatINR(t.pendingAmount)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            <div className="mt-8 flex justify-between text-xs text-slate-500 pt-4 border-t border-slate-200">
-              <span>Computer generated statement from {state.settings.businessName}</span>
-              <span className="font-semibold text-slate-800">Authorized Signatory</span>
-            </div>
-          </div>
-        </div>
-      )}
+      <PartyStatementPrintModal
+        open={statementOpen}
+        party={party}
+        onClose={() => setStatementOpen(false)}
+      />
     </div>
   );
 };

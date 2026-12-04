@@ -37,9 +37,14 @@
 
   body {
     background: #ffffff !important;
-    color: #0f172a !important;
+    color: #000000 !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+  }
+
+  /* When a print preview modal portal is open, hide main app shell completely */
+  body:has(> .print-modal-portal) > #root {
+    display: none !important;
   }
 
   .no-print {
@@ -53,6 +58,7 @@
   .print-container {
     box-shadow: none !important;
     border: none !important;
+    border-radius: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     width: 100% !important;

@@ -3,11 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowUpRight, Printer, Wallet, User } from 'lucide-react';
 import { useERP } from '../../context/ERPContext';
 import { getPurchaseBillFinancials } from '../../utils/calculations';
-import { formatDate, formatINR } from '../../utils/format';
+import { formatDate, formatINR, formatNumber, getTodayISO } from '../../utils/format';
 import { DataTable, Column, DateFilterControl, DateFilterValue, EMPTY_DATE_FILTER, matchesDateFilter } from '../../components/ui/DataTable';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { PaymentModal } from '../../components/payments/PaymentModal';
 import { PurchaseBillPrintModal } from '../../components/billing/PurchaseBillPrintModal';
+import { PrintModalPortal, SimpleStatementDocument } from '../../components/billing/SimpleStatementDocument';
 import { PurchaseBill } from '../../types/erp';
 
 export const PayablesPage: React.FC = () => {
@@ -18,6 +19,7 @@ export const PayablesPage: React.FC = () => {
   const [dateFilter, setDateFilter] = useState<DateFilterValue>(EMPTY_DATE_FILTER);
   const [payBill, setPayBill] = useState<PurchaseBill | null>(null);
   const [printBill, setPrintBill] = useState<PurchaseBill | null>(null);
+  const [statementOpen, setStatementOpen] = useState(false);
 
   const rows = useMemo(() => {
     return state.purchaseBills
@@ -107,7 +109,7 @@ export const PayablesPage: React.FC = () => {
           </p>
         </div>
         <button
-          onClick={() => window.print()}
+          onClick={() => setStatementOpen(true)}
           className="no-print inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700"
         >
           <Printer className="w-4 h-4" /> Print Payables Statement
@@ -154,6 +156,48 @@ export const PayablesPage: React.FC = () => {
         <PaymentModal open={Boolean(payBill)} onClose={() => setPayBill(null)} direction="SupplierPayment" presetPartyId={payBill.partyId} presetDocId={payBill.id} />
       )}
       <PurchaseBillPrintModal bill={printBill} onClose={() => setPrintBill(null)} />
+
+      {statementOpen && (
+        <PrintModalPortal
+          title="Outstanding Payables Statement"
+          subtitle="Simple A4 PDF format (no logo)."
+          pdfTitle={`Payables_Statement_${getTodayISO()}`}
+          onClose={() => setStatementOpen(false)}
+        >
+          <SimpleStatementDocument
+            businessName={state.settings.businessName}
+            cityLine={[state.settings.city, state.settings.state].filter(Boolean).join(', ')}
+            phone={state.settings.phone}
+            docNumberLabel="Statement No"
+            docNumber="PAY-OUTSTANDING"
+            docDate={formatDate(getTodayISO())}
+            partyLabel="Supplier Scope"
+            partyName={overdueOnly ? 'Overdue Payables Only' : 'All Pending Suppliers'}
+            rows={rows.map((r) => {
+              const mat = state.rawMaterials.find((m) => m.id === r.bill.rawMaterialId);
+              const dec = r.bill.unit === 'TON' ? 2 : 0;
+              return {
+                id: r.bill.id,
+                slipNo: r.bill.challanNumber || r.bill.purchaseNumber,
+                date: formatDate(r.bill.date),
+                gadiNumber: r.bill.vehicleNumber || '-',
+                itemName: `${r.partyName} — ${mat?.name || 'Material'}`,
+                remark: r.isOverdue ? `Overdue (${r.bill.purchaseNumber})` : r.bill.purchaseNumber,
+                qtyDisplay: `${formatNumber(r.bill.quantity, dec)} ${r.bill.unit}`,
+                rateDisplay: formatNumber(r.bill.rate, 2),
+                totalAmtDisplay: formatINR(r.bill.finalAmount, true),
+              };
+            })}
+            totalQtyDisplay={`${formatNumber(rows.reduce((s, r) => s + r.bill.quantity, 0), 2)}`}
+            totalAmtDisplay={formatINR(rows.reduce((s, r) => s + r.bill.finalAmount, 0), true)}
+            summaryLines={[
+              { label: 'Total Bill Amount :', value: formatINR(rows.reduce((s, r) => s + r.bill.finalAmount, 0), true) },
+              { label: 'Total Paid Amount :', value: formatINR(rows.reduce((s, r) => s + r.paid, 0), true) },
+              { label: 'Total Pending Amount :', value: formatINR(totalPayable, true), bold: true },
+            ]}
+          />
+        </PrintModalPortal>
+      )}
     </div>
   );
 };
