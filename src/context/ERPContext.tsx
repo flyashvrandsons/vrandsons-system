@@ -24,6 +24,8 @@ import {
   Vehicle,
   VehicleExpense,
   VehicleType,
+  Machine,
+  MachineryCost,
   WeightUnit,
 } from '../types/erp';
 import { createDemoERPState, createEmptyERPState } from '../data/demoData';
@@ -58,6 +60,8 @@ import {
   upsertCustomerPaymentInSupabase,
   upsertSupplierPaymentInSupabase,
   upsertVehicleExpenseInSupabase,
+  upsertMachineInSupabase,
+  upsertMachineryCostInSupabase,
   upsertAdjustmentInSupabase,
   upsertStockAdjustmentInSupabase,
   upsertSettingsInSupabase,
@@ -160,6 +164,7 @@ interface ERPContextValue {
   state: ERPState;
   syncStatus: DbSyncStatus;
   lastSyncedAt: string | null;
+  machinerySchemaReady: boolean;
   refreshFromDatabase: (showToast?: boolean) => Promise<void>;
   toasts: ToastMessage[];
   addToast: (toast: Omit<ToastMessage, 'id'>) => void;
@@ -217,6 +222,13 @@ interface ERPContextValue {
   addVehicleExpense: (data: Omit<VehicleExpense, 'id' | 'financialYear'>) => void;
   updateVehicleExpense: (id: string, data: Partial<VehicleExpense>) => void;
   deleteVehicleExpense: (id: string) => void;
+  // Machinery & Costs
+  addMachine: (data: Omit<Machine, 'id' | 'machineCode'>) => Machine | null;
+  updateMachine: (id: string, data: Partial<Machine>) => boolean;
+  deleteMachine: (id: string) => boolean;
+  addMachineryCost: (data: Omit<MachineryCost, 'id' | 'financialYear'>) => boolean;
+  updateMachineryCost: (id: string, data: Partial<MachineryCost>) => boolean;
+  deleteMachineryCost: (id: string) => void;
   // Stock adjustments
   addStockAdjustment: (data: Omit<StockAdjustment, 'id' | 'adjustmentNumber'>) => boolean;
   // Settings & Configurations
@@ -227,12 +239,24 @@ interface ERPContextValue {
 const ERPContext = createContext<ERPContextValue | null>(null);
 
 function loadInitialState(): ERPState {
+  if (isSupabaseConfigured) {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore storage cleanup errors
+    }
+    return createEmptyERPState();
+  }
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as ERPState;
       if (parsed && Array.isArray(parsed.parties) && parsed.settings) {
-        return parsed;
+        return {
+          ...parsed,
+          machines: Array.isArray(parsed.machines) ? parsed.machines : [],
+          machineryCosts: Array.isArray(parsed.machineryCosts) ? parsed.machineryCosts : [],
+        };
       }
     }
   } catch {
@@ -247,6 +271,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     isSupabaseConfigured ? 'syncing' : 'offline'
   );
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [machinerySchemaReady, setMachinerySchemaReady] = useState<boolean>(true);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [confirmOptions, setConfirmOptions] = useState<ConfirmDialogOptions | null>(null);
 
@@ -256,6 +281,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   stateRef.current = state;
 
   useEffect(() => {
+    if (isSupabaseConfigured) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
@@ -322,23 +348,17 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
 
-      if (remote.hasRemoteBusinessData) {
-        setState((prev) => ({
-          ...prev,
-          ...remote.partial,
-          settings: remote.partial.settings
-            ? { ...prev.settings, ...remote.partial.settings }
-            : prev.settings,
-        }));
-      } else {
-        // Also merge settings if only settings exist
-        if (remote.partial.settings) {
-          setState((prev) => ({
-            ...prev,
-            settings: { ...prev.settings, ...remote.partial.settings },
-          }));
-        }
-      }
+      setMachinerySchemaReady(!remote.machineryTablesMissing);
+
+      setState((prev) => ({
+        ...prev,
+        ...remote.partial,
+        machines: remote.machineryTablesMissing ? prev.machines : remote.partial.machines || [],
+        machineryCosts: remote.machineryTablesMissing ? prev.machineryCosts : remote.partial.machineryCosts || [],
+        settings: remote.partial.settings
+          ? { ...prev.settings, ...remote.partial.settings }
+          : prev.settings,
+      }));
 
       setSyncStatus('synced');
       setLastSyncedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
@@ -349,7 +369,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [addToast]
   );
 
-  // Initial load + migrate existing local data if Supabase starts completely empty
+  // Initial load strictly from Supabase DB (no automatic localStorage persistence)
   useEffect(() => {
     let cancelled = false;
 
@@ -367,41 +387,17 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
 
-      if (!remote.hasRemoteBusinessData) {
-        // Check if current browser has local records created before Supabase was active
-        const migrated = await syncAllLocalStateToSupabase(stateRef.current);
-        if (cancelled) return;
-        if (migrated) {
-          const freshRemote = await loadERPStateFromSupabase();
-          if (!cancelled && freshRemote) {
-            setState((prev) => ({
-              ...prev,
-              ...freshRemote.partial,
-              settings: freshRemote.partial.settings
-                ? { ...prev.settings, ...freshRemote.partial.settings }
-                : prev.settings,
-            }));
-          }
-          addToast({
-            type: 'success',
-            title: 'Local entries synced to database',
-            description: 'All existing records are now saved in Supabase for all devices.',
-          });
-        } else if (remote.partial.settings) {
-          setState((prev) => ({
-            ...prev,
-            settings: { ...prev.settings, ...remote.partial.settings },
-          }));
-        }
-      } else {
-        setState((prev) => ({
-          ...prev,
-          ...remote.partial,
-          settings: remote.partial.settings
-            ? { ...prev.settings, ...remote.partial.settings }
-            : prev.settings,
-        }));
-      }
+      setMachinerySchemaReady(!remote.machineryTablesMissing);
+
+      setState((prev) => ({
+        ...prev,
+        ...remote.partial,
+        machines: remote.machineryTablesMissing ? [] : remote.partial.machines || [],
+        machineryCosts: remote.machineryTablesMissing ? [] : remote.partial.machineryCosts || [],
+        settings: remote.partial.settings
+          ? { ...prev.settings, ...remote.partial.settings }
+          : prev.settings,
+      }));
 
       setSyncStatus('synced');
       setLastSyncedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
@@ -1727,6 +1723,126 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addToast({ type: 'success', title: 'Vehicle expense deleted' });
   };
 
+  // ---------------- MACHINERY & MAINTENANCE COSTS ----------------
+  const addMachine = (data: Omit<Machine, 'id' | 'machineCode'>): Machine | null => {
+    if (isSupabaseConfigured && !machinerySchemaReady) {
+      addToast({
+        type: 'error',
+        title: 'Database setup needed',
+        description: 'Run supabase_machinery_migration.sql in Supabase SQL Editor first so entries save directly to DB.',
+      });
+      return null;
+    }
+    const machine: Machine = {
+      ...data,
+      id: generateId('mch'),
+      machineCode: nextSimpleCode('MCH', (state.machines || []).map((m) => m.machineCode), 3),
+    };
+    setState((prev) => ({ ...prev, machines: [machine, ...(prev.machines || [])] }));
+    void trackWrite(upsertMachineInSupabase(machine)).then((ok) => {
+      if (!ok && isSupabaseConfigured) {
+        setState((prev) => ({ ...prev, machines: (prev.machines || []).filter((m) => m.id !== machine.id) }));
+      }
+    });
+    addToast({ type: 'success', title: 'Machine added', description: `${machine.machineCode} • ${machine.machineName}` });
+    return machine;
+  };
+
+  const updateMachine = (id: string, data: Partial<Machine>): boolean => {
+    if (isSupabaseConfigured && !machinerySchemaReady) {
+      addToast({
+        type: 'error',
+        title: 'Database setup needed',
+        description: 'Run supabase_machinery_migration.sql in Supabase SQL Editor first.',
+      });
+      return false;
+    }
+    setState((prev) => {
+      const updated = (prev.machines || []).map((m) => (m.id === id ? { ...m, ...data } : m));
+      const target = updated.find((m) => m.id === id);
+      if (target) void trackWrite(upsertMachineInSupabase(target));
+      return { ...prev, machines: updated };
+    });
+    addToast({ type: 'success', title: 'Machine updated' });
+    return true;
+  };
+
+  const deleteMachine = (id: string): boolean => {
+    const used = (state.machineryCosts || []).some((c) => c.machineId === id);
+    if (used) {
+      addToast({
+        type: 'error',
+        title: 'Cannot delete machine',
+        description: 'Delete linked maintenance / cost records first.',
+      });
+      return false;
+    }
+    setState((prev) => ({ ...prev, machines: (prev.machines || []).filter((m) => m.id !== id) }));
+    void trackWrite(deleteRecordFromSupabase('machines', id));
+    addToast({ type: 'success', title: 'Machine deleted' });
+    return true;
+  };
+
+  const addMachineryCost = (data: Omit<MachineryCost, 'id' | 'financialYear'>): boolean => {
+    if (isSupabaseConfigured && !machinerySchemaReady) {
+      addToast({
+        type: 'error',
+        title: 'Database setup needed',
+        description: 'Run supabase_machinery_migration.sql in Supabase SQL Editor first so costs save directly to DB.',
+      });
+      return false;
+    }
+    const cost: MachineryCost = {
+      ...data,
+      id: generateId('mcst'),
+      financialYear: getFinancialYear(data.date),
+    };
+    setState((prev) => ({ ...prev, machineryCosts: [cost, ...(prev.machineryCosts || [])] }));
+    void trackWrite(upsertMachineryCostInSupabase(cost)).then((ok) => {
+      if (!ok && isSupabaseConfigured) {
+        setState((prev) => ({ ...prev, machineryCosts: (prev.machineryCosts || []).filter((c) => c.id !== cost.id) }));
+      }
+    });
+    addToast({ type: 'success', title: 'Machinery cost saved' });
+    return true;
+  };
+
+  const updateMachineryCost = (id: string, data: Partial<MachineryCost>): boolean => {
+    if (isSupabaseConfigured && !machinerySchemaReady) {
+      addToast({
+        type: 'error',
+        title: 'Database setup needed',
+        description: 'Run supabase_machinery_migration.sql in Supabase SQL Editor first.',
+      });
+      return false;
+    }
+    setState((prev) => {
+      const updated = (prev.machineryCosts || []).map((c) =>
+        c.id === id
+          ? {
+              ...c,
+              ...data,
+              financialYear: data.date ? getFinancialYear(data.date) : c.financialYear,
+            }
+          : c
+      );
+      const target = updated.find((c) => c.id === id);
+      if (target) void trackWrite(upsertMachineryCostInSupabase(target));
+      return { ...prev, machineryCosts: updated };
+    });
+    addToast({ type: 'success', title: 'Machinery cost updated' });
+    return true;
+  };
+
+  const deleteMachineryCost = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      machineryCosts: (prev.machineryCosts || []).filter((c) => c.id !== id),
+    }));
+    void trackWrite(deleteRecordFromSupabase('machinery_costs', id));
+    addToast({ type: 'success', title: 'Machinery cost deleted' });
+  };
+
   // ---------------- STOCK ADJUSTMENT ----------------
   const addStockAdjustment = (data: Omit<StockAdjustment, 'id' | 'adjustmentNumber'>): boolean => {
     if (data.direction === 'Deduct') {
@@ -1794,6 +1910,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         state,
         syncStatus,
         lastSyncedAt,
+        machinerySchemaReady,
         refreshFromDatabase,
         toasts,
         addToast,
@@ -1842,6 +1959,12 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addVehicleExpense,
         updateVehicleExpense,
         deleteVehicleExpense,
+        addMachine,
+        updateMachine,
+        deleteMachine,
+        addMachineryCost,
+        updateMachineryCost,
+        deleteMachineryCost,
         addStockAdjustment,
         updateSettings,
         addPaymentMode,

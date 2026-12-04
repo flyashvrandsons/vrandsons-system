@@ -17,6 +17,10 @@ import {
   AdjustmentNote,
   VehicleExpense,
   VehicleExpenseCategory,
+  Machine,
+  MachineryCost,
+  MachineryCostCategory,
+  PaymentMode,
   StockAdjustment,
   BusinessSettings,
 } from '../types/erp';
@@ -42,6 +46,19 @@ function reportError(operation: string, error: unknown) {
 export interface RemoteLoadResult {
   partial: Partial<ERPState>;
   hasRemoteBusinessData: boolean;
+  machineryTablesMissing?: boolean;
+}
+
+function isMissingTableError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = 'code' in error ? String((error as { code?: string }).code || '') : '';
+  const msg = 'message' in error ? String((error as { message?: string }).message || '').toLowerCase() : '';
+  return (
+    code === 'PGRST205' ||
+    code === '42P01' ||
+    msg.includes('schema cache') ||
+    msg.includes('does not exist')
+  );
 }
 
 // Map DB vehicle expense category + vendor tag back to app category
@@ -91,6 +108,8 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
       vehicleExpensesRes,
       stockAdjustmentsRes,
       settingsRes,
+      machinesRes,
+      machineryCostsRes,
     ] = await Promise.all([
       supabase.from('companies').select('*'),
       supabase.from('parties').select('*'),
@@ -109,7 +128,18 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
       supabase.from('vehicle_expenses').select('*'),
       supabase.from('stock_adjustments').select('*'),
       supabase.from('business_settings').select('*').limit(1),
+      supabase.from('machines').select('*'),
+      supabase.from('machinery_costs').select('*'),
     ]);
+
+    const machineryTablesMissing = Boolean(
+      (machinesRes.error && isMissingTableError(machinesRes.error)) ||
+        (machineryCostsRes.error && isMissingTableError(machineryCostsRes.error))
+    );
+
+    const machineryHardErr =
+      (!isMissingTableError(machinesRes.error) ? machinesRes.error : null) ||
+      (!isMissingTableError(machineryCostsRes.error) ? machineryCostsRes.error : null);
 
     const firstErr =
       companiesRes.error ||
@@ -128,7 +158,8 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
       adjustmentsRes.error ||
       vehicleExpensesRes.error ||
       stockAdjustmentsRes.error ||
-      settingsRes.error;
+      settingsRes.error ||
+      machineryHardErr;
 
     if (firstErr) {
       reportError('Load database state', firstErr);
@@ -503,6 +534,44 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
       }))
       .sort((a, b) => b.date.localeCompare(a.date));
 
+    const machines: Machine[] = machineryTablesMissing
+      ? []
+      : (machinesRes.data || [])
+          .map((m: any) => ({
+            id: m.id,
+            machineCode: m.machine_code,
+            machineName: m.machine_name,
+            category: m.category || 'Production Machine',
+            serialNumber: m.serial_number || '',
+            manufacturer: m.manufacturer || '',
+            purchaseDate: m.purchase_date,
+            purchaseCost: Number(m.purchase_cost || 0),
+            installationCost: Number(m.installation_cost || 0),
+            status: (m.status || 'Active') as Machine['status'],
+            remarks: m.remarks || '',
+            createdAt: m.created_at?.slice(0, 10) || m.purchase_date,
+          }))
+          .sort((a, b) => b.purchaseDate.localeCompare(a.purchaseDate));
+
+    const machineryCosts: MachineryCost[] = machineryTablesMissing
+      ? []
+      : (machineryCostsRes.data || [])
+          .map((mc: any) => ({
+            id: mc.id,
+            machineId: mc.machine_id,
+            date: mc.date,
+            financialYear: mc.financial_year,
+            category: (mc.cost_category || 'Maintenance') as MachineryCostCategory,
+            description: mc.description || mc.cost_category,
+            vendorName: mc.vendor_name || '',
+            amount: Number(mc.amount || 0),
+            paymentMode: (mc.payment_mode || 'Cash') as PaymentMode,
+            billNumber: mc.bill_number || '',
+            remarks: mc.remarks || '',
+            createdAt: mc.created_at?.slice(0, 10) || mc.date,
+          }))
+          .sort((a, b) => b.date.localeCompare(a.date));
+
     let settingsPatch: Partial<BusinessSettings> | undefined;
     if (settingsRes.data && settingsRes.data[0]) {
       const s = settingsRes.data[0];
@@ -543,11 +612,14 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
         supplierPayments.length +
         adjustments.length +
         vehicleExpenses.length +
+        machines.length +
+        machineryCosts.length +
         stockAdjustments.length >
       0;
 
     return {
       hasRemoteBusinessData,
+      machineryTablesMissing,
       partial: {
         companies,
         parties,
@@ -564,6 +636,8 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
         supplierPayments,
         adjustments,
         vehicleExpenses,
+        machines,
+        machineryCosts,
         stockAdjustments,
         ...(settingsPatch ? { settings: settingsPatch as BusinessSettings } : {}),
       },
@@ -992,6 +1066,60 @@ export async function upsertVehicleExpenseInSupabase(ve: VehicleExpense): Promis
   }
 }
 
+export async function upsertMachineInSupabase(machine: Machine): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
+  try {
+    const { error } = await supabase.from('machines').upsert({
+      id: machine.id,
+      machine_code: machine.machineCode,
+      machine_name: machine.machineName,
+      category: machine.category || 'Production Machine',
+      serial_number: machine.serialNumber || '',
+      manufacturer: machine.manufacturer || '',
+      purchase_date: machine.purchaseDate,
+      purchase_cost: Number(machine.purchaseCost || 0),
+      installation_cost: Number(machine.installationCost || 0),
+      status: machine.status || 'Active',
+      remarks: machine.remarks || '',
+    });
+    if (error) {
+      reportError('Save machine', error);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    reportError('Save machine', e);
+    return false;
+  }
+}
+
+export async function upsertMachineryCostInSupabase(mc: MachineryCost): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
+  try {
+    const { error } = await supabase.from('machinery_costs').upsert({
+      id: mc.id,
+      machine_id: mc.machineId,
+      date: mc.date,
+      financial_year: mc.financialYear,
+      cost_category: mc.category,
+      description: mc.description,
+      vendor_name: mc.vendorName || '',
+      amount: Number(mc.amount || 0),
+      payment_mode: mc.paymentMode || 'Cash',
+      bill_number: mc.billNumber || '',
+      remarks: mc.remarks || '',
+    });
+    if (error) {
+      reportError('Save machinery cost', error);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    reportError('Save machinery cost', e);
+    return false;
+  }
+}
+
 export async function upsertAdjustmentInSupabase(adj: AdjustmentNote): Promise<boolean> {
   if (!isSupabaseConfigured) return false;
   try {
@@ -1102,6 +1230,8 @@ export async function syncAllLocalStateToSupabase(localState: ERPState): Promise
       localState.supplierPayments.length +
       localState.adjustments.length +
       localState.vehicleExpenses.length +
+      (localState.machines || []).length +
+      (localState.machineryCosts || []).length +
       localState.stockAdjustments.length >
     0;
 
@@ -1152,6 +1282,12 @@ export async function syncAllLocalStateToSupabase(localState: ERPState): Promise
   }
   for (const ve of localState.vehicleExpenses) {
     await upsertVehicleExpenseInSupabase(ve);
+  }
+  for (const m of localState.machines || []) {
+    await upsertMachineInSupabase(m);
+  }
+  for (const mc of localState.machineryCosts || []) {
+    await upsertMachineryCostInSupabase(mc);
   }
   for (const sa of localState.stockAdjustments) {
     const itemName =

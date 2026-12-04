@@ -338,6 +338,38 @@ CREATE TABLE IF NOT EXISTS stock_adjustments (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
+-- 18. MACHINES (PLANT & EQUIPMENT CAPITAL REGISTER)
+CREATE TABLE IF NOT EXISTS machines (
+    id TEXT PRIMARY KEY,
+    machine_code TEXT UNIQUE NOT NULL,
+    machine_name TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'Production Machine',
+    serial_number TEXT DEFAULT '',
+    manufacturer TEXT DEFAULT '',
+    purchase_date DATE NOT NULL,
+    purchase_cost NUMERIC NOT NULL DEFAULT 0,
+    installation_cost NUMERIC NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Maintenance', 'Inactive')),
+    remarks TEXT DEFAULT '',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+-- 19. MACHINERY COSTS (MAINTENANCE, REPAIRS & SPARES)
+CREATE TABLE IF NOT EXISTS machinery_costs (
+    id TEXT PRIMARY KEY,
+    machine_id TEXT NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+    date DATE NOT NULL,
+    financial_year TEXT NOT NULL,
+    cost_category TEXT NOT NULL DEFAULT 'Maintenance',
+    description TEXT NOT NULL,
+    vendor_name TEXT DEFAULT '',
+    amount NUMERIC NOT NULL,
+    payment_mode TEXT NOT NULL DEFAULT 'Cash',
+    bill_number TEXT DEFAULT '',
+    remarks TEXT DEFAULT '',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
 -- ==============================================================================
 -- INDEXES FOR MAXIMUM SEARCH & REPORT SPEED
 -- ==============================================================================
@@ -351,6 +383,9 @@ CREATE INDEX IF NOT EXISTS idx_production_date ON production_transactions(date);
 CREATE INDEX IF NOT EXISTS idx_cust_payments_party_id ON customer_payments(party_id);
 CREATE INDEX IF NOT EXISTS idx_supp_payments_party_id ON supplier_payments(party_id);
 CREATE INDEX IF NOT EXISTS idx_vehicle_expenses_vehicle_id ON vehicle_expenses(vehicle_id);
+CREATE INDEX IF NOT EXISTS idx_machines_purchase_date ON machines(purchase_date);
+CREATE INDEX IF NOT EXISTS idx_machinery_costs_machine_id ON machinery_costs(machine_id);
+CREATE INDEX IF NOT EXISTS idx_machinery_costs_date ON machinery_costs(date);
 
 -- ==============================================================================
 -- ROW LEVEL SECURITY (RLS) - ADMIN ACCESS & CLEAN DELETION
@@ -373,6 +408,8 @@ ALTER TABLE supplier_payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE adjustment_notes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE vehicle_expenses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE stock_adjustments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE machines ENABLE ROW LEVEL SECURITY;
+ALTER TABLE machinery_costs ENABLE ROW LEVEL SECURITY;
 
 -- Allow full read, insert, update, and hard delete access for authenticated / service operations
 DO $$ 
@@ -387,4 +424,17 @@ BEGIN
         EXECUTE format('DROP POLICY IF EXISTS "Public full access policy" ON %I;', tbl);
         EXECUTE format('CREATE POLICY "Public full access policy" ON %I FOR ALL USING (true) WITH CHECK (true);', tbl);
     END LOOP;
+END $$;
+
+-- Enable realtime replication for machinery tables
+DO $$
+BEGIN
+    ALTER PUBLICATION supabase_realtime ADD TABLE machines;
+EXCEPTION WHEN OTHERS THEN NULL;
+END $$;
+
+DO $$
+BEGIN
+    ALTER PUBLICATION supabase_realtime ADD TABLE machinery_costs;
+EXCEPTION WHEN OTHERS THEN NULL;
 END $$;

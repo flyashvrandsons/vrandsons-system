@@ -16,6 +16,8 @@ import {
   SupplierPayment,
   Vehicle,
   VehicleExpense,
+  Machine,
+  MachineryCost,
 } from '../types/erp';
 
 export const DEFAULT_SETTINGS: BusinessSettings = {
@@ -1918,6 +1920,8 @@ const vehicleExpenses: VehicleExpense[] = [
 ];
 
 export function createDemoERPState(): ERPState {
+  const machines: Machine[] = [];
+  const machineryCosts: MachineryCost[] = [];
   return {
     companies,
     parties,
@@ -1934,6 +1938,8 @@ export function createDemoERPState(): ERPState {
     adjustments,
     vehicles,
     vehicleExpenses,
+    machines,
+    machineryCosts,
     stockAdjustments: [],
     settings: DEFAULT_SETTINGS,
   };
@@ -1956,6 +1962,8 @@ export function createEmptyERPState(): ERPState {
     adjustments: [],
     vehicles: [],
     vehicleExpenses: [],
+    machines: [],
+    machineryCosts: [],
     stockAdjustments: [],
     settings: DEFAULT_SETTINGS,
   };

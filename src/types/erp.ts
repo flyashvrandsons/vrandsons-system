@@ -325,6 +325,47 @@ export interface VehicleExpense {
   isSampleData?: boolean;
 }
 
+export type MachineryCostCategory =
+  | 'Maintenance'
+  | 'Repair'
+  | 'Spare Parts'
+  | 'Service'
+  | 'Electrical'
+  | 'Oil & Lubrication'
+  | 'Overhaul'
+  | 'Installation'
+  | 'Other';
+
+export interface Machine {
+  id: string;
+  machineCode: string;
+  machineName: string;
+  category: string;
+  serialNumber?: string;
+  manufacturer?: string;
+  purchaseDate: string;
+  purchaseCost: number;
+  installationCost: number;
+  status: 'Active' | 'Maintenance' | 'Inactive';
+  remarks?: string;
+  createdAt?: string;
+}
+
+export interface MachineryCost {
+  id: string;
+  machineId: string;
+  date: string;
+  financialYear: string;
+  category: MachineryCostCategory;
+  description: string;
+  vendorName?: string;
+  amount: number;
+  paymentMode: PaymentMode;
+  billNumber?: string;
+  remarks?: string;
+  createdAt?: string;
+}
+
 export interface StockAdjustment {
   id: string;
   adjustmentNumber: string;
@@ -401,6 +442,8 @@ export interface ERPState {
   adjustments: AdjustmentNote[];
   vehicles: Vehicle[];
   vehicleExpenses: VehicleExpense[];
+  machines: Machine[];
+  machineryCosts: MachineryCost[];
   stockAdjustments: StockAdjustment[];
   settings: BusinessSettings;
 }

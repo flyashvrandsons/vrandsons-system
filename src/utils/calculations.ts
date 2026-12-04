@@ -11,6 +11,7 @@ import {
   SalesInvoice,
   SupplierPayment,
   Vehicle,
+  Machine,
   PaymentStatus,
 } from '../types/erp';
 import { getTodayISO } from './format';
@@ -406,6 +407,35 @@ export function getVehicleStats(state: ERPState, vehicleId: string): VehicleStat
   };
 }
 
+export interface MachineStats {
+  machine: Machine;
+  capitalCost: number;
+  totalMaintenanceCost: number;
+  maintenanceCount: number;
+  totalMachineryCost: number;
+  lastServiceDate: string | null;
+}
+
+export function getMachineStats(state: ERPState, machineId: string): MachineStats | null {
+  const machine = (state.machines || []).find((m) => m.id === machineId);
+  if (!machine) return null;
+
+  const logs = (state.machineryCosts || []).filter((c) => c.machineId === machineId);
+  const capitalCost = round2((machine.purchaseCost || 0) + (machine.installationCost || 0));
+  const totalMaintenanceCost = round2(logs.reduce((s, c) => s + (c.amount || 0), 0));
+  const lastServiceDate =
+    logs.length > 0 ? [...logs].sort((a, b) => b.date.localeCompare(a.date))[0].date : null;
+
+  return {
+    machine,
+    capitalCost,
+    totalMaintenanceCost,
+    maintenanceCount: logs.length,
+    totalMachineryCost: round2(capitalCost + totalMaintenanceCost),
+    lastServiceDate,
+  };
+}
+
 export interface StockMovementRow {
   id: string;
   sourceId: string;
@@ -607,6 +637,9 @@ export interface DashboardMetrics {
   outstandingPayables: number;
   netOutstandingPosition: number;
   totalVehicleExpenses: number;
+  totalMachinePurchaseCost: number;
+  totalMachineryMaintenanceCost: number;
+  totalMachineryCost: number;
 }
 
 export function getDashboardMetrics(state: ERPState): DashboardMetrics {
@@ -637,6 +670,13 @@ export function getDashboardMetrics(state: ERPState): DashboardMetrics {
   outstandingPayables = round2(outstandingPayables);
   const netOutstandingPosition = round2(outstandingReceivables - outstandingPayables);
   const totalVehicleExpenses = round2(state.vehicleExpenses.reduce((s, e) => s + e.amount, 0));
+  const totalMachinePurchaseCost = round2(
+    (state.machines || []).reduce((s, m) => s + (m.purchaseCost || 0) + (m.installationCost || 0), 0)
+  );
+  const totalMachineryMaintenanceCost = round2(
+    (state.machineryCosts || []).reduce((s, c) => s + (c.amount || 0), 0)
+  );
+  const totalMachineryCost = round2(totalMachinePurchaseCost + totalMachineryMaintenanceCost);
 
   return {
     totalRawMaterialReceivedKg,
@@ -652,5 +692,8 @@ export function getDashboardMetrics(state: ERPState): DashboardMetrics {
     outstandingPayables,
     netOutstandingPosition,
     totalVehicleExpenses,
+    totalMachinePurchaseCost,
+    totalMachineryMaintenanceCost,
+    totalMachineryCost,
   };
 }

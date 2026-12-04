@@ -10,6 +10,7 @@ import {
   Receipt,
   Wallet,
   Truck,
+  Wrench,
   Settings,
   ChevronDown,
   ChevronRight,
@@ -127,6 +128,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'Vehicle Ledger', to: '/vehicles/ledger' },
     ],
   },
+  { id: 'machinery', label: 'Machinery Cost', icon: <Wrench className="w-4 h-4" />, to: '/machinery' },
   { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" />, to: '/settings' },
 ];
 
@@ -570,6 +572,21 @@ export const AppLayout: React.FC = () => {
         });
       }
     }
+    for (const m of state.machines || []) {
+      if (
+        m.machineName.toLowerCase().includes(q) ||
+        m.machineCode.toLowerCase().includes(q) ||
+        m.category.toLowerCase().includes(q)
+      ) {
+        results.push({
+          id: m.id,
+          category: 'Machine',
+          title: m.machineName,
+          subtitle: `${m.machineCode} • ${m.category}`,
+          to: '/machinery',
+        });
+      }
+    }
     return results.slice(0, 8);
   }, [searchQuery, state]);
 
@@ -730,6 +747,7 @@ export const AppLayout: React.FC = () => {
                       { label: 'Add Customer / Supplier', to: '/parties?new=1', icon: <Users className="w-4 h-4 text-violet-600" /> },
                       { label: 'Add Company', to: '/parties/companies?new=1', icon: <Building2 className="w-4 h-4 text-slate-600" /> },
                       { label: 'Add Vehicle', to: '/vehicles?new=1', icon: <Truck className="w-4 h-4 text-slate-700" /> },
+                      { label: 'Add Machine / Cost', to: '/machinery?new=machine', icon: <Wrench className="w-4 h-4 text-[#fe7702]" /> },
                     ].map((item) => (
                       <button
                         key={item.label}

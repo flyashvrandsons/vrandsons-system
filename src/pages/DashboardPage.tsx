@@ -10,6 +10,7 @@ import {
   ArrowUpRight,
   Scale,
   Truck,
+  Wrench,
   Plus,
   Flame,
   Wallet,
@@ -157,6 +158,7 @@ export const DashboardPage: React.FC = () => {
             { label: 'Create Sales Invoice', to: '/inventory/outward?new=1', dark: false },
             { label: 'Record Payment', to: '/sales/payments?new=1', dark: false },
             { label: 'Add Vehicle', to: '/vehicles?new=1', dark: false },
+            { label: 'Add Machine / Cost', to: '/machinery?new=cost', dark: false },
           ].map((qa) => (
             <button
               key={qa.label}
@@ -283,6 +285,14 @@ export const DashboardPage: React.FC = () => {
           icon={<Truck className="w-5 h-5" />}
           accent="amber"
           onClick={() => navigate('/vehicles/expenses')}
+        />
+        <StatCard
+          title="14. Machinery Cost"
+          value={formatINR(metrics.totalMachineryCost)}
+          subtitle={`${(state.machines || []).length} machines • ${(state.machineryCosts || []).length} logs`}
+          icon={<Wrench className="w-5 h-5" />}
+          accent="amber"
+          onClick={() => navigate('/machinery')}
         />
       </div>
 
