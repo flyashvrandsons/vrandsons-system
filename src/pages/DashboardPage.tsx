@@ -34,7 +34,7 @@ import { getDashboardMetrics, getPartyFinancialSummary } from '../utils/calculat
 import { formatDate, formatINR, formatNumber, formatWeight } from '../utils/format';
 import { StatCard } from '../components/ui/StatCard';
 
-const CHART_COLORS = ['#2563eb', '#10b981', '#f59e0b', '#ef4444', '#6366f1', '#0f172a'];
+const CHART_COLORS = ['#00254f', '#fe7702', '#10b981', '#1b4f8c', '#64748b', '#ef4444'];
 
 export const DashboardPage: React.FC = () => {
   const { state } = useERP();
@@ -163,11 +163,11 @@ export const DashboardPage: React.FC = () => {
               onClick={() => navigate(qa.to)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
                 qa.dark
-                  ? 'bg-[#111827] hover:bg-slate-800 text-white'
-                  : 'bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700'
+                  ? 'bg-[#00254f] hover:bg-[#001d3f] text-white'
+                  : 'bg-slate-100 hover:bg-blue-50 hover:text-[#00254f] text-slate-700'
               }`}
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className={`w-3.5 h-3.5 ${qa.dark ? 'text-[#fe7702]' : ''}`} />
               {qa.label}
             </button>
           ))}
@@ -298,7 +298,7 @@ export const DashboardPage: React.FC = () => {
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip />
-                <Bar dataKey="inwardTon" name="Inward (TON)" fill="#2563eb" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="inwardTon" name="Inward (TON)" fill="#00254f" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -314,7 +314,7 @@ export const DashboardPage: React.FC = () => {
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip />
-                <Area type="monotone" dataKey="consumedTon" name="Consumed (TON)" stroke="#f59e0b" fill="#fef3c7" strokeWidth={2} />
+                <Area type="monotone" dataKey="consumedTon" name="Consumed (TON)" stroke="#fe7702" fill="#ffedd5" strokeWidth={2} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -363,8 +363,8 @@ export const DashboardPage: React.FC = () => {
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip formatter={(v: number) => formatINR(v)} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar dataKey="purchase" name="Purchases" fill="#0f172a" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="sales" name="Sales" fill="#2563eb" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="purchase" name="Purchases" fill="#fe7702" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="sales" name="Sales" fill="#00254f" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

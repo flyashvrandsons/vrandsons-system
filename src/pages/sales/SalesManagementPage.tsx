@@ -153,7 +153,7 @@ export const SalesManagementPage: React.FC<SalesManagementPageProps> = ({ invoic
             <button
               onClick={() => setViewMode('split')}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 ${
-                viewMode === 'split' ? 'bg-[#111827] text-white' : 'text-slate-600'
+                viewMode === 'split' ? 'bg-[#00254f] text-white' : 'text-slate-600'
               }`}
             >
               <Columns2 className="w-3.5 h-3.5" /> Split View
@@ -161,7 +161,7 @@ export const SalesManagementPage: React.FC<SalesManagementPageProps> = ({ invoic
             <button
               onClick={() => setViewMode('table')}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 ${
-                viewMode === 'table' ? 'bg-[#111827] text-white' : 'text-slate-600'
+                viewMode === 'table' ? 'bg-[#00254f] text-white' : 'text-slate-600'
               }`}
             >
               <LayoutList className="w-3.5 h-3.5" /> Table

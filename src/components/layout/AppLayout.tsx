@@ -176,17 +176,29 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(({
 }) => (
   <div className="flex flex-col h-full bg-white border-r border-slate-200/80">
     {/* Brand */}
-    <div className="h-16 px-4 flex items-center justify-between border-b border-slate-100 shrink-0">
+    <div className="h-16 px-3.5 flex items-center justify-between border-b-2 border-[#00254f]/10 shrink-0 bg-gradient-to-r from-white via-white to-[#eff4fa]/60">
       <div className="flex items-center gap-2.5 min-w-0">
-        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-slate-900 flex items-center justify-center text-white font-extrabold text-sm shadow-sm shrink-0">
-          {businessName.slice(0, 2).toUpperCase() || 'VR'}
-        </div>
-        {!collapsed && (
-          <div className="min-w-0">
-            <p className="text-sm font-extrabold text-slate-900 truncate leading-tight">
-              {businessName.split(' ').slice(0, 3).join(' ')}
-            </p>
-            <p className="text-[10px] font-semibold text-blue-600 uppercase tracking-wider">Brick ERP</p>
+        {collapsed ? (
+          <img
+            src="/favicon.png"
+            alt={businessName}
+            className="w-9 h-9 rounded-xl object-contain bg-white border border-slate-200 p-0.5 shadow-xs shrink-0"
+          />
+        ) : (
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src="/logo.png"
+              alt={businessName}
+              className="h-10 w-auto object-contain shrink-0"
+            />
+            <div className="min-w-0 border-l border-slate-200 pl-2">
+              <p className="text-[11px] font-extrabold text-[#00254f] truncate leading-tight">
+                {businessName.split(' ').slice(0, 2).join(' ')}
+              </p>
+              <p className="text-[9px] font-extrabold text-[#fe7702] uppercase tracking-widest">
+                ERP Portal
+              </p>
+            </div>
           </div>
         )}
       </div>
@@ -227,8 +239,8 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(({
               }}
               className={({ isActive }) =>
                 `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${isActive
-                  ? 'bg-[#111827] text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                  ? 'bg-[#00254f] text-white shadow-sm border-l-4 border-[#fe7702]'
+                  : 'text-slate-600 hover:text-[#00254f] hover:bg-[#eff4fa]/70'
                 }`
               }
               title={collapsed ? group.label : undefined}
@@ -279,8 +291,8 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(({
                     }}
                     className={({ isActive }) =>
                       `block px-3 py-1.5 rounded-lg text-[13px] transition-all ${isActive
-                        ? 'bg-[#111827] text-white font-semibold shadow-xs'
-                        : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100/70'
+                        ? 'bg-[#00254f] text-white font-semibold shadow-xs border-l-4 border-[#fe7702]'
+                        : 'text-slate-500 hover:text-[#00254f] hover:bg-[#eff4fa]/70'
                       }`
                     }
                   >
@@ -693,9 +705,9 @@ export const AppLayout: React.FC = () => {
                   setQuickOpen((v) => !v);
                   setNotifOpen(false);
                 }}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#111827] hover:bg-slate-800 text-white text-xs font-semibold shadow-xs transition-colors"
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#00254f] hover:bg-[#001d3f] text-white text-xs font-semibold shadow-xs transition-colors"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5 text-[#fe7702]" />
                 <span className="hidden sm:inline">Quick Action</span>
                 <ChevronDown className="w-3.5 h-3.5 opacity-75" />
               </button>
@@ -801,7 +813,7 @@ export const AppLayout: React.FC = () => {
               className="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200/70 transition-colors"
               title="Business Settings"
             >
-              <div className="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold">
+              <div className="w-7 h-7 rounded-full bg-[#00254f] text-white flex items-center justify-center text-xs font-bold ring-2 ring-[#fe7702]/60">
                 HP
               </div>
               <div className="hidden sm:block text-left">

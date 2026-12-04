@@ -321,7 +321,7 @@ export const ProductionPage: React.FC = () => {
             className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white font-bold text-emerald-700"
           />
         </div>
-        <div className="p-2.5 rounded-xl bg-[#111827] text-white">
+        <div className="p-2.5 rounded-xl bg-[#00254f] text-white">
           <p className="text-[10px] uppercase text-slate-400">Damage Bricks (Auto)</p>
           <p className="text-lg font-extrabold text-rose-400 tabular-nums">
             {formatNumber(damagedBricks)} {selectedProduct?.unit || 'PCS'}

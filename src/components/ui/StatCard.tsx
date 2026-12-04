@@ -21,17 +21,17 @@ export const StatCard: React.FC<StatCardProps> = ({
     return (
       <div
         onClick={onClick}
-        className={`rounded-2xl bg-[#111827] text-white p-5 border border-slate-800 shadow-sm transition-all ${
-          onClick ? 'cursor-pointer hover:border-blue-500/60 hover:-translate-y-0.5' : ''
+        className={`rounded-2xl bg-[#00254f] text-white p-5 border border-[#001d3f] shadow-sm transition-all ${
+          onClick ? 'cursor-pointer hover:border-[#fe7702]/80 hover:-translate-y-0.5' : ''
         }`}
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">{title}</p>
+            <p className="text-xs font-medium text-slate-300 uppercase tracking-wider">{title}</p>
             <p className="text-2xl font-extrabold mt-2 tabular-nums tracking-tight">{value}</p>
-            {subtitle && <p className="text-xs text-slate-400 mt-1.5">{subtitle}</p>}
+            {subtitle && <p className="text-xs text-slate-300 mt-1.5">{subtitle}</p>}
           </div>
-          {icon && <div className="p-2.5 rounded-xl bg-slate-800/80 text-blue-400">{icon}</div>}
+          {icon && <div className="p-2.5 rounded-xl bg-white/10 text-[#fe7702]">{icon}</div>}
         </div>
       </div>
     );

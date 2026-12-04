@@ -155,8 +155,8 @@ export const NetPartyBalancesPage: React.FC<NetPartyBalancesPageProps> = ({ over
           <p className="text-xs font-bold uppercase text-rose-700">Total Outstanding Payable</p>
           <p className="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">{formatINR(totalPayable)}</p>
         </div>
-        <div className="bg-[#111827] text-white rounded-2xl p-4">
-          <p className="text-xs font-bold uppercase text-blue-400">Net Business Position</p>
+        <div className="bg-[#00254f] text-white rounded-2xl p-4 border-b-4 border-[#fe7702]">
+          <p className="text-xs font-bold uppercase text-[#fe7702]">Net Business Position</p>
           <p className={`text-2xl font-extrabold mt-1 tabular-nums ${netPosition >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
             {netPosition >= 0 ? `${formatINR(netPosition)} Net Receivable` : `${formatINR(Math.abs(netPosition))} Net Payable`}
           </p>
@@ -176,7 +176,7 @@ export const NetPartyBalancesPage: React.FC<NetPartyBalancesPageProps> = ({ over
               onClick={() => setFilterMode(val)}
               className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all ${
                 active
-                  ? 'bg-[#111827] text-white border-[#111827]'
+                  ? 'bg-[#00254f] text-white border-[#00254f]'
                   : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
               }`}
             >

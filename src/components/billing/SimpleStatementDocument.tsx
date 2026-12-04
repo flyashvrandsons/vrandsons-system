@@ -117,39 +117,56 @@ export const SimpleStatementDocument: React.FC<SimpleStatementDocumentProps> = (
 }) => {
   return (
     <div className="text-slate-900 bg-white font-sans">
-      {/* Simple Centered Business Header (No Logo) */}
-      <div className="text-center pb-3">
-        <h1 className="text-xl font-extrabold tracking-wide uppercase text-red-700">
-          {businessName}
-        </h1>
-        {cityLine && (
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-800 mt-0.5">
-            {cityLine}
-          </p>
-        )}
-        {phone && (
-          <p className="text-xs font-semibold text-slate-800 mt-0.5">
-            {phone}
-          </p>
-        )}
-        {extraHeaderLine && (
-          <p className="text-[11px] font-medium text-slate-600 mt-0.5">{extraHeaderLine}</p>
-        )}
+      {/* Header with Brand Logo on Top-Left & Centered Business Info */}
+      <div className="flex items-center justify-between gap-4 pb-3 border-b-2 border-[#00254f]">
+        <div className="shrink-0">
+          <img
+            src="/logo.png"
+            alt={businessName}
+            loading="eager"
+            className="h-14 sm:h-16 w-auto object-contain"
+          />
+        </div>
+
+        <div className="flex-1 text-center">
+          <h1 className="text-xl font-extrabold tracking-wide uppercase text-[#00254f]">
+            {businessName}
+          </h1>
+          {cityLine && (
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-700 mt-0.5">
+              {cityLine}
+            </p>
+          )}
+          {phone && (
+            <p className="text-xs font-semibold text-slate-700 mt-0.5">
+              {phone}
+            </p>
+          )}
+          {extraHeaderLine && (
+            <p className="text-[11px] font-medium text-slate-600 mt-0.5">{extraHeaderLine}</p>
+          )}
+        </div>
+
+        {/* Right spacer balances the top-left logo so title stays optically centered */}
+        <div className="hidden sm:block w-28 shrink-0" />
       </div>
 
+      {/* Subtle Orange Accent Divider matching the logo */}
+      <div className="h-[2px] w-full bg-[#fe7702] mb-2" />
+
       {/* Bordered Document Metadata Box */}
-      <div className="border border-slate-700 px-3 py-2 text-xs bg-white">
+      <div className="border border-[#00254f] px-3 py-2 text-xs bg-white">
         <div className="flex flex-wrap justify-between items-center gap-2">
-          <p className="font-bold text-slate-900">
-            {docNumberLabel} : <span className="font-bold">{docNumber}</span>
+          <p className="font-bold text-[#00254f]">
+            {docNumberLabel} : <span className="font-bold text-slate-900">{docNumber}</span>
           </p>
-          <p className="font-bold text-slate-900">
-            Date : <span className="font-bold">{docDate}</span>
+          <p className="font-bold text-[#00254f]">
+            Date : <span className="font-bold text-slate-900">{docDate}</span>
           </p>
         </div>
         <div className="flex flex-wrap justify-between items-center gap-2 mt-1">
-          <p className="font-bold text-slate-900">
-            {partyLabel} : <span className="uppercase">{partyName}</span>
+          <p className="font-bold text-[#00254f]">
+            {partyLabel} : <span className="uppercase text-slate-900">{partyName}</span>
           </p>
           {subMetaRight && <p className="font-semibold text-slate-800">{subMetaRight}</p>}
         </div>
@@ -160,55 +177,55 @@ export const SimpleStatementDocument: React.FC<SimpleStatementDocumentProps> = (
 
       {/* Main Bordered Table */}
       <div className="overflow-x-auto">
-        <table className="w-full text-xs border-collapse border border-slate-700 border-t-0">
+        <table className="w-full text-xs border-collapse border border-[#00254f] border-t-0">
           <thead>
-            <tr className="bg-slate-100 text-slate-900 font-bold">
-              <th className="border border-slate-700 border-t-0 px-2 py-1.5 text-center w-9">No</th>
-              <th className="border border-slate-700 border-t-0 px-2 py-1.5 text-center">Slip No.</th>
-              <th className="border border-slate-700 border-t-0 px-2 py-1.5 text-center">Date</th>
-              <th className="border border-slate-700 border-t-0 px-2 py-1.5 text-center">Gadi Number</th>
-              <th className="border border-slate-700 border-t-0 px-2 py-1.5 text-center">Item Name</th>
-              <th className="border border-slate-700 border-t-0 px-2 py-1.5 text-center">Remark</th>
-              <th className="border border-slate-700 border-t-0 px-2 py-1.5 text-right">Qnty</th>
-              <th className="border border-slate-700 border-t-0 px-2 py-1.5 text-right">Rate</th>
-              <th className="border border-slate-700 border-t-0 px-2 py-1.5 text-right">Total Amt</th>
+            <tr className="bg-[#eff4fa] text-[#00254f] font-bold">
+              <th className="border border-[#00254f] border-t-0 px-2 py-1.5 text-center w-9">No</th>
+              <th className="border border-[#00254f] border-t-0 px-2 py-1.5 text-center">Slip No.</th>
+              <th className="border border-[#00254f] border-t-0 px-2 py-1.5 text-center">Date</th>
+              <th className="border border-[#00254f] border-t-0 px-2 py-1.5 text-center">Gadi Number</th>
+              <th className="border border-[#00254f] border-t-0 px-2 py-1.5 text-center">Item Name</th>
+              <th className="border border-[#00254f] border-t-0 px-2 py-1.5 text-center">Remark</th>
+              <th className="border border-[#00254f] border-t-0 px-2 py-1.5 text-right">Qnty</th>
+              <th className="border border-[#00254f] border-t-0 px-2 py-1.5 text-right">Rate</th>
+              <th className="border border-[#00254f] border-t-0 px-2 py-1.5 text-right">Total Amt</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={9} className="border border-slate-700 px-3 py-6 text-center text-slate-500">
+                <td colSpan={9} className="border border-[#00254f] px-3 py-6 text-center text-slate-500">
                   {emptyMessage}
                 </td>
               </tr>
             ) : (
               rows.map((r, idx) => (
                 <tr key={r.id}>
-                  <td className="border border-slate-700 px-2 py-1.5 text-center tabular-nums">
+                  <td className="border border-[#00254f] px-2 py-1.5 text-center tabular-nums">
                     {idx + 1}
                   </td>
-                  <td className="border border-slate-700 px-2 py-1.5 text-center font-medium">
+                  <td className="border border-[#00254f] px-2 py-1.5 text-center font-medium">
                     {r.slipNo}
                   </td>
-                  <td className="border border-slate-700 px-2 py-1.5 text-center tabular-nums whitespace-nowrap">
+                  <td className="border border-[#00254f] px-2 py-1.5 text-center tabular-nums whitespace-nowrap">
                     {r.date}
                   </td>
-                  <td className="border border-slate-700 px-2 py-1.5 text-center uppercase whitespace-nowrap">
+                  <td className="border border-[#00254f] px-2 py-1.5 text-center uppercase whitespace-nowrap">
                     {r.gadiNumber}
                   </td>
-                  <td className="border border-slate-700 px-2 py-1.5 text-center uppercase font-medium">
+                  <td className="border border-[#00254f] px-2 py-1.5 text-center uppercase font-medium">
                     {r.itemName}
                   </td>
-                  <td className="border border-slate-700 px-2 py-1.5 text-left text-slate-700">
+                  <td className="border border-[#00254f] px-2 py-1.5 text-left text-slate-700">
                     {r.remark}
                   </td>
-                  <td className="border border-slate-700 px-2 py-1.5 text-right tabular-nums whitespace-nowrap">
+                  <td className="border border-[#00254f] px-2 py-1.5 text-right tabular-nums whitespace-nowrap">
                     {r.qtyDisplay}
                   </td>
-                  <td className="border border-slate-700 px-2 py-1.5 text-right tabular-nums whitespace-nowrap">
+                  <td className="border border-[#00254f] px-2 py-1.5 text-right tabular-nums whitespace-nowrap">
                     {r.rateDisplay}
                   </td>
-                  <td className="border border-slate-700 px-2 py-1.5 text-right font-semibold tabular-nums whitespace-nowrap">
+                  <td className="border border-[#00254f] px-2 py-1.5 text-right font-semibold tabular-nums whitespace-nowrap">
                     {r.totalAmtDisplay}
                   </td>
                 </tr>
@@ -216,15 +233,15 @@ export const SimpleStatementDocument: React.FC<SimpleStatementDocumentProps> = (
             )}
           </tbody>
           <tfoot>
-            <tr className="bg-white font-bold text-slate-900">
-              <td colSpan={6} className="border border-slate-700 px-2 py-1.5 text-left">
+            <tr className="bg-[#eff4fa]/60 font-bold text-[#00254f]">
+              <td colSpan={6} className="border border-[#00254f] px-2 py-1.5 text-left">
                 Total :
               </td>
-              <td className="border border-slate-700 px-2 py-1.5 text-right tabular-nums whitespace-nowrap">
+              <td className="border border-[#00254f] px-2 py-1.5 text-right tabular-nums whitespace-nowrap">
                 {totalQtyDisplay}
               </td>
-              <td className="border border-slate-700 px-2 py-1.5 text-right" />
-              <td className="border border-slate-700 px-2 py-1.5 text-right tabular-nums whitespace-nowrap">
+              <td className="border border-[#00254f] px-2 py-1.5 text-right" />
+              <td className="border border-[#00254f] px-2 py-1.5 text-right tabular-nums whitespace-nowrap">
                 {totalAmtDisplay}
               </td>
             </tr>
@@ -254,7 +271,7 @@ export const SimpleStatementDocument: React.FC<SimpleStatementDocumentProps> = (
             <div
               key={line.label}
               className={`flex justify-between gap-6 ${
-                line.bold ? 'font-extrabold text-slate-900 pt-1 border-t border-slate-400 text-[13px]' : 'font-semibold text-slate-800'
+                line.bold ? 'font-extrabold text-[#00254f] pt-1.5 border-t-2 border-[#fe7702] text-[13px]' : 'font-semibold text-slate-800'
               }`}
             >
               <span>{line.label}</span>

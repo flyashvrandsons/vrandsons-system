@@ -151,8 +151,8 @@ export const PurchaseManagementPage: React.FC<PurchaseManagementPageProps> = ({ 
           <p className="text-xs font-semibold text-slate-500 uppercase">Settled / Paid</p>
           <p className="text-2xl font-extrabold text-emerald-700 mt-1 tabular-nums">{formatINR(totalPaid)}</p>
         </div>
-        <div className="bg-[#111827] text-white rounded-2xl p-4 border border-slate-800">
-          <p className="text-xs font-semibold text-slate-400 uppercase">Pending Payable</p>
+        <div className="bg-[#00254f] text-white rounded-2xl p-4 border-b-4 border-[#fe7702]">
+          <p className="text-xs font-semibold text-slate-300 uppercase">Pending Payable</p>
           <p className="text-2xl font-extrabold text-rose-400 mt-1 tabular-nums">{formatINR(totalPending)}</p>
         </div>
       </div>
@@ -234,7 +234,7 @@ export const PurchaseManagementPage: React.FC<PurchaseManagementPageProps> = ({ 
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200"><p className="text-slate-500">Subtotal</p><p className="font-bold text-sm">{formatINR(detailBill.subtotal)}</p></div>
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200"><p className="text-slate-500">Discount / Freight</p><p className="font-bold text-sm">-{formatINR(detailBill.discount)} / +{formatINR(detailBill.freightCharges)}</p></div>
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200"><p className="text-slate-500">Tax ({detailBill.taxPercent}%)</p><p className="font-bold text-sm">{formatINR(detailBill.taxAmount)}</p></div>
-                <div className="p-3 rounded-xl bg-[#111827] text-white"><p className="text-slate-400">Final Total</p><p className="font-extrabold text-sm text-emerald-400">{formatINR(detailBill.finalAmount)}</p></div>
+                <div className="p-3 rounded-xl bg-[#00254f] text-white"><p className="text-slate-300">Final Total</p><p className="font-extrabold text-sm text-[#fe7702]">{formatINR(detailBill.finalAmount)}</p></div>
               </div>
 
               <div className="p-3.5 rounded-2xl border border-slate-200">

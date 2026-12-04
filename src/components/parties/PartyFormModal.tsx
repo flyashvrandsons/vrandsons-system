@@ -333,7 +333,7 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
                 onClick={() => setCompanyMode(opt.id as 'none' | 'existing' | 'new')}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
                   companyMode === opt.id
-                    ? 'bg-[#111827] text-white border-[#111827]'
+                    ? 'bg-[#00254f] text-white border-[#00254f]'
                     : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                 }`}
               >

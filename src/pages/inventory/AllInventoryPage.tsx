@@ -288,7 +288,7 @@ export const AllInventoryPage: React.FC = () => {
           <button
             onClick={() => setTab('raw')}
             className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all ${
-              tab === 'raw' ? 'bg-[#111827] text-white' : 'text-slate-600'
+              tab === 'raw' ? 'bg-[#00254f] text-white' : 'text-slate-600'
             }`}
           >
             Raw Materials ({rawRows.length})
@@ -296,7 +296,7 @@ export const AllInventoryPage: React.FC = () => {
           <button
             onClick={() => setTab('finished')}
             className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all ${
-              tab === 'finished' ? 'bg-[#111827] text-white' : 'text-slate-600'
+              tab === 'finished' ? 'bg-[#00254f] text-white' : 'text-slate-600'
             }`}
           >
             Finished Brick Products ({productRows.length})

@@ -117,7 +117,7 @@ export const PayablesPage: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="bg-[#111827] text-white rounded-2xl p-4">
+        <div className="bg-[#00254f] text-white rounded-2xl p-4 border-b-4 border-[#fe7702]">
           <p className="text-xs font-semibold text-slate-400 uppercase">Total Outstanding Payables</p>
           <p className="text-2xl font-extrabold text-rose-400 mt-1 tabular-nums">{formatINR(totalPayable)}</p>
         </div>

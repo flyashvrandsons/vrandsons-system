@@ -1,9 +1,33 @@
 @import "tailwindcss";
 
+@theme {
+  /* Flyash Bricks Logo Brand Palette: Deep Navy (#00254F) & Construction Orange (#FE7702) */
+  --color-blue-50: #eff4fa;
+  --color-blue-100: #dce7f5;
+  --color-blue-200: #b8ceea;
+  --color-blue-300: #87addc;
+  --color-blue-400: #4c7eb8;
+  --color-blue-500: #1b4f8c;
+  --color-blue-600: #00254f;
+  --color-blue-700: #001d3f;
+  --color-blue-800: #001630;
+  --color-blue-900: #001024;
+  --color-blue-950: #000a17;
+
+  --color-amber-50: #fff7ed;
+  --color-amber-100: #ffedd5;
+  --color-amber-200: #fed7aa;
+  --color-amber-400: #fb923c;
+  --color-amber-500: #fe7702;
+  --color-amber-600: #e56200;
+  --color-amber-700: #c2410c;
+  --color-amber-800: #9a3412;
+}
+
 @layer base {
   body {
     font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    background-color: #f4f7fb;
+    background-color: #f5f7fa;
     color: #0f172a;
   }
 
