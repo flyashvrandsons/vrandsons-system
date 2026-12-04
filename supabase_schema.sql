@@ -1,5 +1,5 @@
 -- ==============================================================================
--- ANKUR BRICK WORKS ERP - COMPLETE SUPABASE POSTGRESQL SCHEMA
+-- FLYASH BRICKS ERP - COMPLETE SUPABASE POSTGRESQL SCHEMA
 -- Ready for 1-click execution in Supabase SQL Editor
 -- ==============================================================================
 
@@ -14,16 +14,16 @@ CREATE TABLE IF NOT EXISTS business_settings (
     purchase_prefix TEXT NOT NULL DEFAULT 'BILL',
     challan_prefix TEXT NOT NULL DEFAULT 'CHL',
     party_prefix TEXT NOT NULL DEFAULT 'PRT',
-    company_name TEXT NOT NULL DEFAULT 'Ankur Brick Works',
+    company_name TEXT NOT NULL DEFAULT 'Flyash Bricks',
     gstin TEXT DEFAULT '',
     pan TEXT DEFAULT '',
     address TEXT DEFAULT 'Plot 42, GIDC Dahej, Bharuch, Gujarat - 392130',
     phone TEXT DEFAULT '+91 98765 43210',
-    email TEXT DEFAULT 'contact@ankurbricks.in',
+    email TEXT DEFAULT 'contact@flyashbricks.in',
     bank_name TEXT DEFAULT 'State Bank of India',
     bank_account_no TEXT DEFAULT '38920192831',
     bank_ifsc TEXT DEFAULT 'SBIN0001234',
-    upi_id TEXT DEFAULT 'ankurbricks@sbi',
+    upi_id TEXT DEFAULT 'flyashbricks@sbi',
     product_units JSONB DEFAULT '["PCS", "Bricks", "TON", "NOS", "KG"]'::jsonb,
     sales_rate_units JSONB DEFAULT '["Per 1000 Bricks", "Per Brick", "Per NOS", "Per TON", "Per KG"]'::jsonb,
     purchase_rate_units JSONB DEFAULT '["Per TON", "Per MT", "Per Brass", "Per KG"]'::jsonb,
@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS business_settings (
 
 -- Insert default settings if not exists
 INSERT INTO business_settings (id, financial_year, company_name)
-VALUES ('settings_default', 'FY 2026-27', 'Ankur Brick Works')
+VALUES ('settings_default', 'FY 2026-27', 'Flyash Bricks')
 ON CONFLICT (id) DO NOTHING;
 
 -- 2. COMPANIES

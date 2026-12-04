@@ -19,8 +19,8 @@ import {
 } from '../types/erp';
 
 export const DEFAULT_SETTINGS: BusinessSettings = {
-  businessName: 'V R and Sons',
-  tagline: 'Brick & Fly Ash Solutions',
+  businessName: 'Flyash Bricks',
+  tagline: 'Flyash Brick Manufacturing & Sales Solutions',
   factoryAddress: '',
   city: 'Bharuch',
   state: 'Gujarat',
@@ -595,7 +595,7 @@ const vehicles: Vehicle[] = [
     vehicleCode: 'VEH-001',
     vehicleName: 'Tata Prima Hyva Dumper 2528',
     vehicleNumber: 'GJ-16-AV-4821',
-    owner: 'Ankur Brick Works Pvt. Ltd.',
+    owner: 'Flyash Bricks',
     type: 'Own',
     purchaseCost: 2850000,
     additionalCost: 85000,
@@ -608,7 +608,7 @@ const vehicles: Vehicle[] = [
     vehicleCode: 'VEH-002',
     vehicleName: 'Ashok Leyland Ecomet 1615',
     vehicleNumber: 'GJ-16-BV-7710',
-    owner: 'Ankur Brick Works Pvt. Ltd.',
+    owner: 'Flyash Bricks',
     type: 'Own',
     purchaseCost: 2150000,
     additionalCost: 45000,
@@ -621,7 +621,7 @@ const vehicles: Vehicle[] = [
     vehicleCode: 'VEH-003',
     vehicleName: 'Mahindra Arjun Tractor & Trolley',
     vehicleNumber: 'GJ-16-CT-1904',
-    owner: 'Ankur Brick Works Pvt. Ltd.',
+    owner: 'Flyash Bricks',
     type: 'Own',
     purchaseCost: 920000,
     additionalCost: 30000,

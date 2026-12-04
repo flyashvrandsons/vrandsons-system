@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Settings as SettingsIcon, Save, RotateCcw, Trash2 } from 'lucide-react';
 import { useERP } from '../../context/ERPContext';
 import { GstMode, VehicleType } from '../../types/erp';
@@ -7,6 +7,10 @@ export const SettingsPage: React.FC = () => {
   const { state, updateSettings, resetDemoData, clearAllData, requestConfirm } = useERP();
   const [form, setForm] = useState(state.settings);
   const [newPaymentMode, setNewPaymentMode] = useState('');
+
+  useEffect(() => {
+    setForm(state.settings);
+  }, [state.settings]);
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();

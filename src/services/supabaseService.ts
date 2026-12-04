@@ -507,7 +507,10 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
     if (settingsRes.data && settingsRes.data[0]) {
       const s = settingsRes.data[0];
       settingsPatch = {
-        businessName: s.company_name || 'Ankur Brick Works',
+        businessName:
+          !s.company_name || s.company_name === 'Ankur Brick Works'
+            ? 'Flyash Bricks'
+            : s.company_name,
         financialYear: s.financial_year || 'FY 2026-27',
         invoicePrefix: s.invoice_prefix || 'INV',
         purchasePrefix: s.purchase_prefix || 'BILL',
