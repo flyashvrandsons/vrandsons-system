@@ -967,15 +967,15 @@ export const InwardOutwardPage: React.FC = () => {
         subtitle="Complete commercial transaction, billing & logistics synchronization"
         maxWidth="5xl"
       >
-        <div className="p-6 space-y-5 overflow-y-auto max-h-[80vh]">
+        <div className="space-y-3">
           {/* Top Segmented Tab Switcher (Only visible when creating new entry) */}
           {!editingInward && !editingOutward && (
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-1.5 bg-slate-100 rounded-2xl border border-slate-200/80 max-w-xl mx-auto">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-2 p-1 bg-slate-100 rounded-2xl border border-slate-200/80 max-w-2xl mx-auto">
               <div className="flex items-center gap-1 w-full sm:flex-1">
                 <button
                   type="button"
                   onClick={() => setActiveTab('Inward')}
-                  className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-bold rounded-xl transition-all ${
+                  className={`flex-1 flex items-center justify-center gap-2 py-1.5 text-xs font-bold rounded-xl transition-all ${
                     activeTab === 'Inward'
                       ? 'bg-white text-blue-700 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
@@ -986,7 +986,7 @@ export const InwardOutwardPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveTab('Outward')}
-                  className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-bold rounded-xl transition-all ${
+                  className={`flex-1 flex items-center justify-center gap-2 py-1.5 text-xs font-bold rounded-xl transition-all ${
                     activeTab === 'Outward'
                       ? 'bg-white text-emerald-700 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
@@ -995,7 +995,7 @@ export const InwardOutwardPage: React.FC = () => {
                   <ArrowUpFromLine className="w-4 h-4" /> Outward (Sales / Dispatch)
                 </button>
               </div>
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-50/90 border border-amber-200/80 text-[11px] font-semibold text-amber-800">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-50/90 border border-amber-200/80 text-[11px] font-semibold text-amber-800">
                 <FileCheck className="w-3.5 h-3.5 text-amber-600" /> Draft Auto-Saved
               </div>
             </div>
@@ -1003,22 +1003,22 @@ export const InwardOutwardPage: React.FC = () => {
 
           {/* ===================== INWARD FORM ===================== */}
           {activeTab === 'Inward' && (
-            <form onSubmit={handleInwardSubmit} className="space-y-4">
-              {/* Row 1: Date & Supplier */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <form onSubmit={handleInwardSubmit} className="space-y-2.5">
+              {/* Row 1: Date, Supplier, Company, Challan, Due Date */}
+              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Inward Date *</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Inward Date *</label>
                   <input
                     type="date"
                     required
                     value={inwDate}
                     onChange={(e) => setInwDate(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                    className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl"
                   />
                 </div>
-                <div>
+                <div className="sm:col-span-2">
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-semibold text-slate-600">Supplier / Party *</label>
+                    <label className="block text-[11px] font-semibold text-slate-600">Supplier / Party *</label>
                     <button
                       type="button"
                       onClick={() => {
@@ -1034,7 +1034,7 @@ export const InwardOutwardPage: React.FC = () => {
                     required
                     value={inwPartyId}
                     onChange={(e) => setInwPartyId(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                    className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl"
                   >
                     <option value="">-- Select Supplier --</option>
                     {suppliers.map((s) => (
@@ -1045,20 +1045,38 @@ export const InwardOutwardPage: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Company Name (Auto)</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Company Name (Auto)</label>
                   <input
                     readOnly
                     value={selectedInwCompany ? selectedInwCompany.name : 'Other / No Company'}
-                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-600"
+                    className="w-full px-2.5 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Challan No. (Optional)</label>
+                  <input
+                    value={inwChallanNumber}
+                    onChange={(e) => setInwChallanNumber(e.target.value)}
+                    placeholder="Optional challan no."
+                    className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Due Date</label>
+                  <input
+                    type="date"
+                    value={inwPaymentDueDate}
+                    onChange={(e) => setInwPaymentDueDate(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl"
                   />
                 </div>
               </div>
 
-              {/* Row 2: Material & Rate */}
-              <div className="grid grid-cols-1 sm:grid-cols-5 gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-                <div className="sm:col-span-2">
+              {/* Row 2: Material, Qty, Unit, Rate & Final Purchase Amt */}
+              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 p-2.5 rounded-2xl bg-slate-50 border border-slate-200 items-end">
+                <div className="col-span-2">
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-semibold text-slate-600">Raw Material *</label>
+                    <label className="block text-[11px] font-semibold text-slate-600">Raw Material *</label>
                     <button
                       type="button"
                       onClick={() => setQuickRmOpen((v) => !v)}
@@ -1080,7 +1098,7 @@ export const InwardOutwardPage: React.FC = () => {
                         setInwRateUnit(mat.preferredUnit === 'TON' ? 'Per TON' : 'Per KG');
                       }
                     }}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl"
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-xl"
                   >
                     <option value="">
                       {state.rawMaterials.length === 0
@@ -1096,7 +1114,7 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Quantity *</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Quantity *</label>
                   <input
                     type="number"
                     required
@@ -1104,12 +1122,12 @@ export const InwardOutwardPage: React.FC = () => {
                     step="0.01"
                     value={inwQuantity || ''}
                     onChange={(e) => setInwQuantity(Number(e.target.value))}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl font-bold"
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-xl font-bold"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Unit *</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Unit *</label>
                   <select
                     value={inwUnit}
                     onChange={(e) => {
@@ -1117,7 +1135,7 @@ export const InwardOutwardPage: React.FC = () => {
                       setInwUnit(u);
                       setInwRateUnit(u === 'TON' ? 'Per TON' : 'Per KG');
                     }}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl font-semibold"
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-xl font-semibold"
                   >
                     <option value="TON">TON</option>
                     <option value="KG">KG</option>
@@ -1125,7 +1143,7 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Rate (₹ / {inwUnit}) *</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Rate (₹ / {inwUnit}) *</label>
                   <div className="relative">
                     <input
                       type="number"
@@ -1134,31 +1152,36 @@ export const InwardOutwardPage: React.FC = () => {
                       step="0.01"
                       value={inwPurchaseRate || ''}
                       onChange={(e) => setInwPurchaseRate(Number(e.target.value))}
-                      className="w-full pl-3 pr-14 py-2 text-sm bg-white border border-slate-200 rounded-xl font-semibold"
+                      className="w-full pl-2.5 pr-12 py-1.5 text-sm bg-white border border-slate-200 rounded-xl font-semibold"
                     />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">
+                    <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">
                       /{inwUnit}
                     </span>
                   </div>
+                </div>
+
+                <div className="px-3 py-1.5 rounded-xl bg-[#00254f] text-white flex flex-col justify-center">
+                  <p className="text-[10px] uppercase text-slate-300 leading-tight">Final Purchase Amt</p>
+                  <p className="text-base font-extrabold text-[#fe7702] tabular-nums leading-tight">{formatINR(inwFinalTotal)}</p>
                 </div>
               </div>
 
               {/* Quick Add Raw Material Drawer */}
               {quickRmOpen && (
-                <div className="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-200 space-y-2.5">
+                <div className="p-2.5 rounded-2xl bg-blue-50/70 border border-blue-200 space-y-2">
                   <p className="text-xs font-bold text-blue-900">+ Quick Add New Raw Material</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
                     <input
                       value={quickRmName}
                       onChange={(e) => setQuickRmName(e.target.value)}
                       placeholder="Material Name (e.g. Red Clay)"
-                      className="sm:col-span-2 px-3 py-2 text-xs bg-white border border-blue-200 rounded-xl font-medium"
+                      className="sm:col-span-2 px-3 py-1.5 text-xs bg-white border border-blue-200 rounded-xl font-medium"
                       autoFocus
                     />
                     <select
                       value={quickRmCat}
                       onChange={(e) => setQuickRmCat(e.target.value)}
-                      className="px-2.5 py-2 text-xs bg-white border border-blue-200 rounded-xl"
+                      className="px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-xl"
                     >
                       {(state.settings.materialCategories || ['Flyash', 'Cement', 'Sand', 'Chemical', 'Other']).map((c) => (
                         <option key={c} value={c}>{c}</option>
@@ -1167,7 +1190,7 @@ export const InwardOutwardPage: React.FC = () => {
                     <select
                       value={quickRmUnit}
                       onChange={(e) => setQuickRmUnit(e.target.value as WeightUnit)}
-                      className="px-2.5 py-2 text-xs bg-white border border-blue-200 rounded-xl"
+                      className="px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-xl"
                     >
                       <option value="TON">TON</option>
                       <option value="KG">KG</option>
@@ -1179,7 +1202,7 @@ export const InwardOutwardPage: React.FC = () => {
                         value={quickRmRate}
                         onChange={(e) => setQuickRmRate(Number(e.target.value))}
                         placeholder="Rate/TON"
-                        className="w-20 px-2 py-2 text-xs bg-white border border-blue-200 rounded-xl font-bold"
+                        className="w-20 px-2 py-1.5 text-xs bg-white border border-blue-200 rounded-xl font-bold"
                       />
                       <button
                         type="button"
@@ -1202,7 +1225,7 @@ export const InwardOutwardPage: React.FC = () => {
                           setQuickRmName('');
                           setQuickRmOpen(false);
                         }}
-                        className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl whitespace-nowrap"
+                        className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl whitespace-nowrap"
                       >
                         Save
                       </button>
@@ -1211,34 +1234,34 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Row 3: Discounts, Tax, Freight & Final Total */}
-              <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
+              {/* Row 3: Discounts, Freight, GST & Initial Settlement side by side */}
+              <div className="grid grid-cols-2 sm:grid-cols-7 gap-2.5 p-2.5 rounded-2xl bg-blue-50/40 border border-blue-100">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Discount</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Discount</label>
                   <input
                     type="number"
                     min={0}
                     value={inwDiscount}
                     onChange={(e) => setInwDiscount(Number(e.target.value))}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-xl"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Freight / Charges</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Freight / Charges</label>
                   <input
                     type="number"
                     min={0}
                     value={inwFreightCharges}
                     onChange={(e) => setInwFreightCharges(Number(e.target.value))}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-xl"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">GST Mode</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">GST Mode</label>
                   <select
                     value={inwGstMode}
                     onChange={(e) => setInwGstMode(e.target.value as GstMode)}
-                    className="w-full px-2 py-2 text-xs border border-slate-200 rounded-xl"
+                    className="w-full px-2 py-1.5 text-xs bg-white border border-slate-200 rounded-xl"
                   >
                     <option value="CGST_SGST">CGST + SGST</option>
                     <option value="IGST">IGST</option>
@@ -1246,65 +1269,52 @@ export const InwardOutwardPage: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Tax %</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Tax %</label>
                   <input
                     type="number"
                     disabled={inwGstMode === 'NONE'}
                     value={inwGstMode === 'NONE' ? 0 : inwTaxPercent}
                     onChange={(e) => setInwTaxPercent(Number(e.target.value))}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-xl"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Due Date</label>
-                  <input
-                    type="date"
-                    value={inwPaymentDueDate}
-                    onChange={(e) => setInwPaymentDueDate(e.target.value)}
-                    className="w-full px-2 py-2 text-xs border border-slate-200 rounded-xl"
-                  />
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-900 text-white flex flex-col justify-center">
-                  <p className="text-[10px] uppercase text-slate-400">Final Purchase Amt</p>
-                  <p className="text-base font-extrabold text-emerald-400 tabular-nums">{formatINR(inwFinalTotal)}</p>
-                </div>
+                {!editingInward && (
+                  <>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Amount Paid (Opt.)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        value={inwInitialAmountPaid || ''}
+                        onChange={(e) => setInwInitialAmountPaid(Number(e.target.value))}
+                        placeholder="0 (Unpaid)"
+                        className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-xl"
+                      />
+                    </div>
+                    <div>
+                      <PaymentModeSelector
+                        value={inwInitialPaymentMode}
+                        onChange={(mode) => setInwInitialPaymentMode(mode as PaymentMode)}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Payment Ref</label>
+                      <input
+                        value={inwInitialPaymentRef}
+                        onChange={(e) => setInwInitialPaymentRef(e.target.value)}
+                        placeholder="UTR / Ref No."
+                        className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-xl"
+                      />
+                    </div>
+                  </>
+                )}
               </div>
 
-              {/* Initial Settlement */}
-              {!editingInward && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-2xl bg-blue-50/50 border border-blue-100">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Initial Amount Paid (Optional)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      value={inwInitialAmountPaid || ''}
-                      onChange={(e) => setInwInitialAmountPaid(Number(e.target.value))}
-                      placeholder="0 (Unpaid)"
-                      className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl"
-                    />
-                  </div>
-                  <PaymentModeSelector
-                    value={inwInitialPaymentMode}
-                    onChange={(mode) => setInwInitialPaymentMode(mode as PaymentMode)}
-                  />
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Payment Reference</label>
-                    <input
-                      value={inwInitialPaymentRef}
-                      onChange={(e) => setInwInitialPaymentRef(e.target.value)}
-                      placeholder="UTR / Ref No."
-                      className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Logistics & Vehicle */}
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              {/* Row 4: Vehicle & Driver */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Vehicle Type</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Vehicle Type</label>
                   <select
                     value={inwVehicleType}
                     onChange={(e) => {
@@ -1314,7 +1324,7 @@ export const InwardOutwardPage: React.FC = () => {
                       setInwVehicleId(match?.id || '');
                       setInwVehicleNumber(match?.vehicleNumber || '');
                     }}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                    className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl bg-white"
                   >
                     <option value="Own">Own Vehicle</option>
                     <option value="Hired">Hired Vehicle</option>
@@ -1323,7 +1333,7 @@ export const InwardOutwardPage: React.FC = () => {
 
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-semibold text-slate-600">Registered Vehicle</label>
+                    <label className="block text-[11px] font-semibold text-slate-600">Registered Vehicle</label>
                     <button
                       type="button"
                       onClick={() => setQuickVehOpen((v) => !v)}
@@ -1343,7 +1353,7 @@ export const InwardOutwardPage: React.FC = () => {
                         setInwVehicleType(match.type);
                       }
                     }}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                    className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl bg-white"
                   >
                     <option value="">-- Manual / None --</option>
                     {state.vehicles
@@ -1357,49 +1367,49 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Vehicle Number *</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Vehicle Number *</label>
                   <input
                     required
                     value={inwVehicleNumber}
                     onChange={(e) => setInwVehicleNumber(e.target.value.toUpperCase())}
                     placeholder="GJ-16-XX-0000"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl uppercase font-mono"
+                    className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl uppercase font-mono"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Driver Name</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Driver Name</label>
                   <input
                     value={inwDriverName}
                     onChange={(e) => setInwDriverName(e.target.value)}
                     placeholder="Driver name"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                    className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl"
                   />
                 </div>
               </div>
 
               {/* Quick Add Vehicle Drawer */}
               {quickVehOpen && (
-                <div className="p-3 bg-blue-50/70 border border-blue-200 rounded-2xl space-y-2">
+                <div className="p-2.5 bg-blue-50/70 border border-blue-200 rounded-2xl space-y-2">
                   <p className="text-xs font-bold text-blue-900">+ Quick Add Vehicle</p>
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                     <input
                       value={quickVehName}
                       onChange={(e) => setQuickVehName(e.target.value)}
                       placeholder="Vehicle Name (e.g. Tipper 1)"
-                      className="px-3 py-2 text-xs bg-white border border-blue-200 rounded-xl"
+                      className="px-3 py-1.5 text-xs bg-white border border-blue-200 rounded-xl"
                       autoFocus
                     />
                     <input
                       value={quickVehNum}
                       onChange={(e) => setQuickVehNum(e.target.value.toUpperCase())}
                       placeholder="GJ-16-XX-0000"
-                      className="px-3 py-2 text-xs bg-white border border-blue-200 rounded-xl uppercase font-mono"
+                      className="px-3 py-1.5 text-xs bg-white border border-blue-200 rounded-xl uppercase font-mono"
                     />
                     <select
                       value={quickVehType}
                       onChange={(e) => setQuickVehType(e.target.value as VehicleType)}
-                      className="px-2.5 py-2 text-xs bg-white border border-blue-200 rounded-xl"
+                      className="px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-xl"
                     >
                       <option value="Own">Own</option>
                       <option value="Hired">Hired</option>
@@ -1409,7 +1419,7 @@ export const InwardOutwardPage: React.FC = () => {
                         value={quickVehOwner}
                         onChange={(e) => setQuickVehOwner(e.target.value)}
                         placeholder="Owner Name"
-                        className="flex-1 min-w-0 px-2 py-2 text-xs bg-white border border-blue-200 rounded-xl"
+                        className="flex-1 min-w-0 px-2 py-1.5 text-xs bg-white border border-blue-200 rounded-xl"
                       />
                       <button
                         type="button"
@@ -1431,7 +1441,7 @@ export const InwardOutwardPage: React.FC = () => {
                           setQuickVehNum('');
                           setQuickVehOpen(false);
                         }}
-                        className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl whitespace-nowrap"
+                        className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl whitespace-nowrap"
                       >
                         Save
                       </button>
@@ -1442,7 +1452,7 @@ export const InwardOutwardPage: React.FC = () => {
 
               {/* Quick Add Receiving Person Drawer */}
               {quickPersonOpen && (
-                <div className="p-3.5 bg-blue-50/80 border border-blue-200 rounded-2xl space-y-2">
+                <div className="p-2.5 bg-blue-50/80 border border-blue-200 rounded-2xl space-y-2">
                   <div className="flex items-center justify-between">
                     <p className="text-xs font-bold text-blue-900">+ Quick Add Receiving Person / Party</p>
                     <button
@@ -1453,18 +1463,18 @@ export const InwardOutwardPage: React.FC = () => {
                       ✕
                     </button>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-6 gap-2">
                     <input
                       value={quickPersonName}
                       onChange={(e) => setQuickPersonName(e.target.value)}
                       placeholder="Person / Party Name *"
-                      className="sm:col-span-2 px-3 py-2 text-xs bg-white border border-blue-200 rounded-xl font-medium"
+                      className="sm:col-span-2 px-3 py-1.5 text-xs bg-white border border-blue-200 rounded-xl font-medium"
                       autoFocus
                     />
                     <select
                       value={quickPersonType}
                       onChange={(e) => setQuickPersonType(e.target.value as PartyType)}
-                      className="px-2.5 py-2 text-xs bg-white border border-blue-200 rounded-xl"
+                      className="px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-xl"
                     >
                       <option value="Customer">Customer</option>
                       <option value="Supplier">Supplier</option>
@@ -1473,22 +1483,14 @@ export const InwardOutwardPage: React.FC = () => {
                     <input
                       value={quickPersonPhone}
                       onChange={(e) => setQuickPersonPhone(e.target.value)}
-                      placeholder="Phone / Mobile (Optional)"
-                      className="px-3 py-2 text-xs bg-white border border-blue-200 rounded-xl"
+                      placeholder="Phone (Optional)"
+                      className="px-3 py-1.5 text-xs bg-white border border-blue-200 rounded-xl"
                     />
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                     <input
                       value={quickPersonAddress}
                       onChange={(e) => setQuickPersonAddress(e.target.value)}
-                      placeholder="Initial Site Address (Attached to this person only)"
-                      className="sm:col-span-2 px-3 py-2 text-xs bg-white border border-blue-200 rounded-xl"
-                    />
-                    <input
-                      value={quickPersonCity}
-                      onChange={(e) => setQuickPersonCity(e.target.value)}
-                      placeholder="City (Default: Dahej)"
-                      className="px-3 py-2 text-xs bg-white border border-blue-200 rounded-xl"
+                      placeholder="Initial Site Address"
+                      className="px-3 py-1.5 text-xs bg-white border border-blue-200 rounded-xl"
                     />
                     <button
                       type="button"
@@ -1528,7 +1530,7 @@ export const InwardOutwardPage: React.FC = () => {
                         setQuickPersonCity('Dahej');
                         setQuickPersonOpen(false);
                       }}
-                      className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl whitespace-nowrap"
+                      className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl whitespace-nowrap"
                     >
                       Save Person
                     </button>
@@ -1538,7 +1540,7 @@ export const InwardOutwardPage: React.FC = () => {
 
               {/* Quick Add Inward Address Drawer */}
               {quickAddrOpen && (
-                <div className="p-3.5 bg-emerald-50/80 border border-emerald-200 rounded-2xl space-y-2">
+                <div className="p-2.5 bg-emerald-50/80 border border-emerald-200 rounded-2xl space-y-2">
                   <div className="flex items-center justify-between">
                     <p className="text-xs font-bold text-emerald-900">
                       + Add New Address for {selectedReceivingParty ? selectedReceivingParty.partyName : 'Own Factory'}
@@ -1551,45 +1553,31 @@ export const InwardOutwardPage: React.FC = () => {
                       ✕
                     </button>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-6 gap-2">
                     <input
                       value={quickAddrName}
                       onChange={(e) => setQuickAddrName(e.target.value)}
-                      placeholder="Address / Site Label (e.g. Site 2, Main Yard)"
-                      className="px-3 py-2 text-xs bg-white border border-emerald-200 rounded-xl"
+                      placeholder="Site Label (e.g. Site 2)"
+                      className="px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-xl"
                       autoFocus
                     />
                     <input
                       value={quickAddrFull}
                       onChange={(e) => setQuickAddrFull(e.target.value)}
                       placeholder="Full Address / Plot / Street *"
-                      className="sm:col-span-2 px-3 py-2 text-xs bg-white border border-emerald-200 rounded-xl"
+                      className="sm:col-span-2 px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-xl"
                     />
                     <input
                       value={quickAddrCity}
                       onChange={(e) => setQuickAddrCity(e.target.value)}
-                      placeholder="City (e.g. Dahej / Bharuch)"
-                      className="px-3 py-2 text-xs bg-white border border-emerald-200 rounded-xl"
-                    />
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                    <input
-                      value={quickAddrContact}
-                      onChange={(e) => setQuickAddrContact(e.target.value)}
-                      placeholder="Contact Person (Optional)"
-                      className="px-3 py-2 text-xs bg-white border border-emerald-200 rounded-xl"
+                      placeholder="City"
+                      className="px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-xl"
                     />
                     <input
                       value={quickAddrPhone}
                       onChange={(e) => setQuickAddrPhone(e.target.value)}
-                      placeholder="Contact Phone (Optional)"
-                      className="px-3 py-2 text-xs bg-white border border-emerald-200 rounded-xl"
-                    />
-                    <input
-                      value={quickAddrPin}
-                      onChange={(e) => setQuickAddrPin(e.target.value)}
-                      placeholder="Pincode (Optional)"
-                      className="px-3 py-2 text-xs bg-white border border-emerald-200 rounded-xl"
+                      placeholder="Phone (Optional)"
+                      className="px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-xl"
                     />
                     <button
                       type="button"
@@ -1624,7 +1612,7 @@ export const InwardOutwardPage: React.FC = () => {
                         setQuickAddrPhone('');
                         setQuickAddrOpen(false);
                       }}
-                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl whitespace-nowrap"
+                      className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl whitespace-nowrap"
                     >
                       Save Address
                     </button>
@@ -1632,21 +1620,11 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Challan, Receiving Person & Delivery Address */}
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Challan Number (Optional)</label>
-                  <input
-                    value={inwChallanNumber}
-                    onChange={(e) => setInwChallanNumber(e.target.value)}
-                    placeholder="Optional challan no."
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
-                  />
-                </div>
-
-                <div>
+              {/* Row 5: Receiving Person, Delivery Address & Remarks */}
+              <div className="grid grid-cols-1 sm:grid-cols-6 gap-2.5">
+                <div className="sm:col-span-2">
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-semibold text-slate-600">
+                    <label className="block text-[11px] font-semibold text-slate-600">
                       Receiving Person (Supplier / Customer)
                     </label>
                     <button
@@ -1660,7 +1638,7 @@ export const InwardOutwardPage: React.FC = () => {
                   <select
                     value={inwReceivingPartyId}
                     onChange={(e) => handleReceivingPartyChange(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                    className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl bg-white"
                   >
                     <option value="__FACTORY__">
                       Own Factory ({state.settings.defaultDeliveryPerson || state.settings.businessName || 'Plant'})
@@ -1675,7 +1653,7 @@ export const InwardOutwardPage: React.FC = () => {
 
                 <div className="sm:col-span-2">
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-semibold text-slate-600">
+                    <label className="block text-[11px] font-semibold text-slate-600">
                       Delivery Address {selectedReceivingParty ? `(${selectedReceivingParty.partyName})` : '(Own Factory)'}
                     </label>
                     <button
@@ -1690,7 +1668,7 @@ export const InwardOutwardPage: React.FC = () => {
                   <select
                     value={inwFactoryDeliveryAddress}
                     onChange={(e) => setInwFactoryDeliveryAddress(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                    className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl bg-white"
                   >
                     {inwReceivingPartyId === '__FACTORY__' ? (
                       <>
@@ -1728,19 +1706,19 @@ export const InwardOutwardPage: React.FC = () => {
                     )}
                   </select>
                 </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Remarks</label>
+                  <input
+                    value={inwRemarks}
+                    onChange={(e) => setInwRemarks(e.target.value)}
+                    placeholder="Optional remarks or notes"
+                    className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Remarks</label>
-                <input
-                  value={inwRemarks}
-                  onChange={(e) => setInwRemarks(e.target.value)}
-                  placeholder="Optional remarks or notes"
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
-                />
-              </div>
-
-              <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-between pt-2.5 border-t border-slate-100">
                 {!editingInward ? (
                   <button
                     type="button"
@@ -1748,7 +1726,7 @@ export const InwardOutwardPage: React.FC = () => {
                       localStorage.removeItem('ankur_draft_inward_v1');
                       resetInwardToDefaults();
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-xl transition-colors border border-rose-200"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-xl transition-colors border border-rose-200"
                     title="Clear current draft fields and reset to defaults"
                   >
                     <RotateCcw className="w-3.5 h-3.5" /> Clear Draft
@@ -1760,13 +1738,13 @@ export const InwardOutwardPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setModalOpen(false)}
-                    className="px-4 py-2 text-sm bg-slate-100 hover:bg-slate-200 rounded-xl font-medium transition-colors"
+                    className="px-4 py-1.5 text-sm bg-slate-100 hover:bg-slate-200 rounded-xl font-medium transition-colors"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-colors"
+                    className="px-5 py-1.5 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-colors"
                   >
                     {editingInward ? 'Update Inward & Bill' : 'Save Inward & Purchase Bill'}
                   </button>
@@ -1777,22 +1755,22 @@ export const InwardOutwardPage: React.FC = () => {
 
           {/* ===================== OUTWARD FORM ===================== */}
           {activeTab === 'Outward' && (
-            <form onSubmit={handleOutwardSubmit} className="space-y-4">
-              {/* Row 1: Date & Customer */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <form onSubmit={handleOutwardSubmit} className="space-y-2.5">
+              {/* Row 1: Date, Customer, Company & Delivery Address */}
+              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Dispatch Date *</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Dispatch Date *</label>
                   <input
                     type="date"
                     required
                     value={outDate}
                     onChange={(e) => setOutDate(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
                   />
                 </div>
-                <div>
+                <div className="sm:col-span-2">
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-semibold text-slate-600">Customer / Party *</label>
+                    <label className="block text-[11px] font-semibold text-slate-600">Customer / Party *</label>
                     <button
                       type="button"
                       onClick={() => {
@@ -1813,7 +1791,7 @@ export const InwardOutwardPage: React.FC = () => {
                       const addrs = state.partyAddresses.filter((a) => a.partyId === id);
                       setOutDeliveryAddressId(addrs[0]?.id || '');
                     }}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
                   >
                     <option value="">-- Select Customer --</option>
                     {customers.map((c) => (
@@ -1824,140 +1802,135 @@ export const InwardOutwardPage: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Company Name (Auto)</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Company (Auto)</label>
                   <input
                     readOnly
                     value={selectedOutCompany ? selectedOutCompany.name : 'Other / No Company'}
-                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-600"
+                    className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-600"
                   />
                 </div>
+                <div className="col-span-2">
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-semibold text-slate-600 flex items-center gap-1">
+                      <MapPin className="w-3 h-3 text-blue-600" /> Delivery Address
+                    </label>
+                    {outPartyId && (
+                      <button
+                        type="button"
+                        onClick={() => setQuickCustAddrOpen((v) => !v)}
+                        className="text-[11px] font-bold text-blue-600 hover:text-blue-700"
+                      >
+                        {quickCustAddrOpen ? 'Close' : '+ Add Address'}
+                      </button>
+                    )}
+                  </div>
+                  <select
+                    value={outDeliveryAddressId}
+                    onChange={(e) => setOutDeliveryAddressId(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl"
+                  >
+                    {outCustomerAddresses.length === 0 ? (
+                      <option value="">No registered addresses (Click + Add Address)</option>
+                    ) : (
+                      outCustomerAddresses.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.addressName} — {a.fullAddress}, {a.city} ({a.isDefault ? 'Default' : 'Site'})
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
               </div>
 
-              {/* Dependent Customer Delivery Address */}
-              <div className="p-3.5 rounded-2xl bg-blue-50/40 border border-blue-100 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-blue-600" />
-                    Customer Delivery Address (Filtered strictly to {selectedOutCustomer?.partyName || 'Customer'})
-                  </label>
-                  {outPartyId && (
+              {/* Inline Quick Add Customer Delivery Address */}
+              {quickCustAddrOpen && (
+                <div className="p-2.5 bg-emerald-50/80 border border-emerald-200 rounded-xl space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[11px] font-bold text-emerald-900">
+                      + Add New Delivery Address for {selectedOutCustomer?.partyName}
+                    </p>
                     <button
                       type="button"
-                      onClick={() => setQuickCustAddrOpen((v) => !v)}
-                      className="text-[11px] font-bold text-blue-600 hover:text-blue-700"
+                      onClick={() => setQuickCustAddrOpen(false)}
+                      className="text-xs text-slate-400 hover:text-slate-600 font-bold"
                     >
-                      {quickCustAddrOpen ? 'Close' : '+ Add Address'}
+                      ✕
                     </button>
-                  )}
-                </div>
-
-                {quickCustAddrOpen && (
-                  <div className="p-3 bg-emerald-50/80 border border-emerald-200 rounded-xl space-y-2">
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs font-bold text-emerald-900">
-                        + Add New Delivery Address for {selectedOutCustomer?.partyName}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setQuickCustAddrOpen(false)}
-                        className="text-xs text-slate-400 hover:text-slate-600 font-bold"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                      <input
-                        value={quickAddrName}
-                        onChange={(e) => setQuickAddrName(e.target.value)}
-                        placeholder="Site / Label (e.g. Site 2, Yard)"
-                        className="px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
-                        autoFocus
-                      />
-                      <input
-                        value={quickAddrFull}
-                        onChange={(e) => setQuickAddrFull(e.target.value)}
-                        placeholder="Full Address / Plot / Street *"
-                        className="sm:col-span-2 px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
-                      />
-                      <input
-                        value={quickAddrCity}
-                        onChange={(e) => setQuickAddrCity(e.target.value)}
-                        placeholder="City"
-                        className="px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
-                      />
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                      <input
-                        value={quickAddrContact}
-                        onChange={(e) => setQuickAddrContact(e.target.value)}
-                        placeholder="Contact Person (Optional)"
-                        className="px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
-                      />
-                      <input
-                        value={quickAddrPhone}
-                        onChange={(e) => setQuickAddrPhone(e.target.value)}
-                        placeholder="Phone (Optional)"
-                        className="px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
-                      />
-                      <input
-                        value={quickAddrPin}
-                        onChange={(e) => setQuickAddrPin(e.target.value)}
-                        placeholder="Pincode (Optional)"
-                        className="px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!quickAddrFull.trim() || !outPartyId) return;
-                          const newAddr = addAddress({
-                            partyId: outPartyId,
-                            addressName: quickAddrName.trim() || 'Site Address',
-                            fullAddress: quickAddrFull.trim(),
-                            city: quickAddrCity.trim() || selectedOutCustomer?.city || 'Dahej',
-                            state: selectedOutCustomer?.state || 'Gujarat',
-                            pinCode: quickAddrPin.trim() || selectedOutCustomer?.pinCode || '',
-                            contactPerson: quickAddrContact.trim() || selectedOutCustomer?.contactPerson || '',
-                            contactNumber: quickAddrPhone.trim() || selectedOutCustomer?.mobile || '',
-                            isDefault: outCustomerAddresses.length === 0,
-                          });
-                          setOutDeliveryAddressId(newAddr.id);
-                          setQuickAddrName('');
-                          setQuickAddrFull('');
-                          setQuickAddrPin('');
-                          setQuickAddrContact('');
-                          setQuickAddrPhone('');
-                          setQuickCustAddrOpen(false);
-                        }}
-                        className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg whitespace-nowrap"
-                      >
-                        Save Address
-                      </button>
-                    </div>
                   </div>
-                )}
+                  <div className="grid grid-cols-2 sm:grid-cols-8 gap-2">
+                    <input
+                      value={quickAddrName}
+                      onChange={(e) => setQuickAddrName(e.target.value)}
+                      placeholder="Site / Label *"
+                      className="px-2.5 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
+                      autoFocus
+                    />
+                    <input
+                      value={quickAddrFull}
+                      onChange={(e) => setQuickAddrFull(e.target.value)}
+                      placeholder="Full Address / Plot / Street *"
+                      className="col-span-2 px-2.5 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
+                    />
+                    <input
+                      value={quickAddrCity}
+                      onChange={(e) => setQuickAddrCity(e.target.value)}
+                      placeholder="City"
+                      className="px-2.5 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
+                    />
+                    <input
+                      value={quickAddrContact}
+                      onChange={(e) => setQuickAddrContact(e.target.value)}
+                      placeholder="Contact (Opt.)"
+                      className="px-2.5 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
+                    />
+                    <input
+                      value={quickAddrPhone}
+                      onChange={(e) => setQuickAddrPhone(e.target.value)}
+                      placeholder="Phone (Opt.)"
+                      className="px-2.5 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
+                    />
+                    <input
+                      value={quickAddrPin}
+                      onChange={(e) => setQuickAddrPin(e.target.value)}
+                      placeholder="Pincode"
+                      className="px-2.5 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!quickAddrFull.trim() || !outPartyId) return;
+                        const newAddr = addAddress({
+                          partyId: outPartyId,
+                          addressName: quickAddrName.trim() || 'Site Address',
+                          fullAddress: quickAddrFull.trim(),
+                          city: quickAddrCity.trim() || selectedOutCustomer?.city || 'Dahej',
+                          state: selectedOutCustomer?.state || 'Gujarat',
+                          pinCode: quickAddrPin.trim() || selectedOutCustomer?.pinCode || '',
+                          contactPerson: quickAddrContact.trim() || selectedOutCustomer?.contactPerson || '',
+                          contactNumber: quickAddrPhone.trim() || selectedOutCustomer?.mobile || '',
+                          isDefault: outCustomerAddresses.length === 0,
+                        });
+                        setOutDeliveryAddressId(newAddr.id);
+                        setQuickAddrName('');
+                        setQuickAddrFull('');
+                        setQuickAddrPin('');
+                        setQuickAddrContact('');
+                        setQuickAddrPhone('');
+                        setQuickCustAddrOpen(false);
+                      }}
+                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg whitespace-nowrap"
+                    >
+                      Save Address
+                    </button>
+                  </div>
+                </div>
+              )}
 
-                <select
-                  value={outDeliveryAddressId}
-                  onChange={(e) => setOutDeliveryAddressId(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl"
-                >
-                  {outCustomerAddresses.length === 0 ? (
-                    <option value="">No registered addresses for this customer (Click + Add Address)</option>
-                  ) : (
-                    outCustomerAddresses.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.addressName} — {a.fullAddress}, {a.city} ({a.isDefault ? 'Default' : 'Site'})
-                      </option>
-                    ))
-                  )}
-                </select>
-              </div>
-
-              {/* Row 2: Product & Quantity */}
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-                <div className="sm:col-span-2">
+              {/* Row 2: Product, Quantity, Rate & Invoice Total */}
+              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200 items-end">
+                <div className="col-span-2">
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-semibold text-slate-600">Finished Product *</label>
+                    <label className="block text-[11px] font-semibold text-slate-600">Finished Product *</label>
                     <button
                       type="button"
                       onClick={() => setQuickProdOpen((v) => !v)}
@@ -1978,7 +1951,7 @@ export const InwardOutwardPage: React.FC = () => {
                         setOutRateUnit(prod.defaultRateUnit);
                       }
                     }}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl"
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl"
                   >
                     <option value="">
                       {state.products.length === 0
@@ -1997,8 +1970,8 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Quantity * (Max: {formatNumber(maxDispatchable)})
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Qty * (Max: {formatNumber(maxDispatchable)})
                   </label>
                   <input
                     type="number"
@@ -2007,13 +1980,13 @@ export const InwardOutwardPage: React.FC = () => {
                     max={maxDispatchable > 0 ? maxDispatchable : undefined}
                     value={outQuantity || ''}
                     onChange={(e) => setOutQuantity(Number(e.target.value))}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl font-bold"
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl font-bold"
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Rate & Unit</label>
-                  <div className="flex gap-1">
+                <div className="col-span-2">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Rate & Unit</label>
+                  <div className="flex gap-1.5">
                     <input
                       type="number"
                       required
@@ -2021,12 +1994,12 @@ export const InwardOutwardPage: React.FC = () => {
                       step="0.01"
                       value={outSellingRate || ''}
                       onChange={(e) => setOutSellingRate(Number(e.target.value))}
-                      className="w-20 px-2 py-2 text-sm bg-white border border-slate-200 rounded-xl font-semibold"
+                      className="w-24 px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl font-semibold"
                     />
                     <select
                       value={outRateUnit}
                       onChange={(e) => setOutRateUnit(e.target.value as SalesRateUnit)}
-                      className="flex-1 px-2 py-2 text-xs bg-white border border-slate-200 rounded-xl"
+                      className="flex-1 px-2 py-1.5 text-xs bg-white border border-slate-200 rounded-xl"
                     >
                       <option value="Per Brick">/Brick</option>
                       <option value="Per 1000 Bricks">/1000</option>
@@ -2036,13 +2009,18 @@ export const InwardOutwardPage: React.FC = () => {
                     </select>
                   </div>
                 </div>
+
+                <div className="px-3 py-1.5 rounded-xl bg-[#00254f] text-white flex flex-col justify-center">
+                  <p className="text-[10px] uppercase tracking-wider text-slate-300">Invoice Total</p>
+                  <p className="text-sm font-extrabold text-[#fe7702] tabular-nums">{formatINR(outFinalTotal)}</p>
+                </div>
               </div>
 
               {/* Quick Add Product Drawer */}
               {quickProdOpen && (
-                <div className="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-200 space-y-2.5">
+                <div className="p-2.5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2">
                   <div className="flex items-center justify-between">
-                    <p className="text-xs font-bold text-blue-900">+ Quick Add New Finished Product</p>
+                    <p className="text-[11px] font-bold text-blue-900">+ Quick Add New Finished Product</p>
                     <button
                       type="button"
                       onClick={() => setQuickProdOpen(false)}
@@ -2051,18 +2029,18 @@ export const InwardOutwardPage: React.FC = () => {
                       ✕
                     </button>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-6 gap-2">
                     <input
                       value={quickProdName}
                       onChange={(e) => setQuickProdName(e.target.value)}
                       placeholder="Product Name (e.g. Flyash Brick 9x4x3)"
-                      className="sm:col-span-2 px-3 py-2 text-xs bg-white border border-blue-200 rounded-xl font-medium"
+                      className="sm:col-span-2 px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-xl font-medium"
                       autoFocus
                     />
                     <select
                       value={quickProdCat}
                       onChange={(e) => setQuickProdCat(e.target.value)}
-                      className="px-2.5 py-2 text-xs bg-white border border-blue-200 rounded-xl"
+                      className="px-2 py-1.5 text-xs bg-white border border-blue-200 rounded-xl"
                     >
                       {(state.settings.productCategories || ['Flyash Bricks', 'Paver Blocks', 'Solid Blocks', 'Other']).map((c) => (
                         <option key={c} value={c}>{c}</option>
@@ -2071,13 +2049,13 @@ export const InwardOutwardPage: React.FC = () => {
                     <select
                       value={quickProdUnit}
                       onChange={(e) => setQuickProdUnit(e.target.value)}
-                      className="px-2.5 py-2 text-xs bg-white border border-blue-200 rounded-xl"
+                      className="px-2 py-1.5 text-xs bg-white border border-blue-200 rounded-xl"
                     >
                       {(state.settings.productUnits || ['Bricks', 'PCS', 'TON', 'NOS', 'KG']).map((u) => (
                         <option key={u} value={u}>{u}</option>
                       ))}
                     </select>
-                    <div className="flex gap-1.5">
+                    <div className="sm:col-span-2 flex gap-1.5">
                       <input
                         type="number"
                         min={0}
@@ -2086,7 +2064,7 @@ export const InwardOutwardPage: React.FC = () => {
                         onChange={(e) => setQuickProdRate(Number(e.target.value))}
                         placeholder="Rate"
                         title="Default Selling Rate (₹)"
-                        className="w-16 px-2 py-2 text-xs bg-white border border-blue-200 rounded-xl font-bold"
+                        className="w-20 px-2 py-1.5 text-xs bg-white border border-blue-200 rounded-xl font-bold"
                       />
                       <input
                         type="number"
@@ -2095,7 +2073,7 @@ export const InwardOutwardPage: React.FC = () => {
                         onChange={(e) => setQuickProdStock(Number(e.target.value))}
                         placeholder="Stock"
                         title="Available / Opening Stock"
-                        className="w-20 px-2 py-2 text-xs bg-white border border-blue-200 rounded-xl font-bold"
+                        className="w-20 px-2 py-1.5 text-xs bg-white border border-blue-200 rounded-xl font-bold"
                       />
                       <button
                         type="button"
@@ -2121,7 +2099,7 @@ export const InwardOutwardPage: React.FC = () => {
                           setQuickProdStock(5000);
                           setQuickProdOpen(false);
                         }}
-                        className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl whitespace-nowrap"
+                        className="flex-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl whitespace-nowrap"
                       >
                         Save
                       </button>
@@ -2130,34 +2108,34 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Row 3: Discounts, Taxes, Loading & Total */}
-              <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
+              {/* Row 3: Discounts, Loading, Taxes, Due Date & Challan */}
+              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Discount</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Discount</label>
                   <input
                     type="number"
                     min={0}
                     value={outDiscount}
                     onChange={(e) => setOutDiscount(Number(e.target.value))}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Loading Cost</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Loading Cost</label>
                   <input
                     type="number"
                     min={0}
                     value={outAdditionalCharges}
                     onChange={(e) => setOutAdditionalCharges(Number(e.target.value))}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">GST Mode</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">GST Mode</label>
                   <select
                     value={outGstMode}
                     onChange={(e) => setOutGstMode(e.target.value as GstMode)}
-                    className="w-full px-2 py-2 text-xs border border-slate-200 rounded-xl"
+                    className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded-xl"
                   >
                     <option value="CGST_SGST">CGST + SGST</option>
                     <option value="IGST">IGST</option>
@@ -2165,65 +2143,68 @@ export const InwardOutwardPage: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Tax %</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Tax %</label>
                   <input
                     type="number"
                     disabled={outGstMode === 'NONE'}
                     value={outGstMode === 'NONE' ? 0 : outTaxPercent}
                     onChange={(e) => setOutTaxPercent(Number(e.target.value))}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Due Date</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Due Date</label>
                   <input
                     type="date"
                     value={outDueDate}
                     onChange={(e) => setOutDueDate(e.target.value)}
-                    className="w-full px-2 py-2 text-xs border border-slate-200 rounded-xl"
+                    className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded-xl"
                   />
                 </div>
-                <div className="p-2.5 rounded-xl bg-slate-900 text-white flex flex-col justify-center">
-                  <p className="text-[10px] uppercase text-slate-400">Invoice Total</p>
-                  <p className="text-base font-extrabold text-blue-400 tabular-nums">{formatINR(outFinalTotal)}</p>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Challan No. (Opt.)</label>
+                  <input
+                    value={outChallanNumber}
+                    onChange={(e) => setOutChallanNumber(e.target.value)}
+                    placeholder="Optional challan no."
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
+                  />
                 </div>
               </div>
 
-              {/* Initial Amount Received */}
-              {!editingOutward && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-2xl bg-emerald-50/50 border border-emerald-100">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Initial Amount Received (Optional)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      value={outInitialAmountReceived || ''}
-                      onChange={(e) => setOutInitialAmountReceived(Number(e.target.value))}
-                      placeholder="0 (Unpaid)"
-                      className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl"
+              {/* Row 4: Payment & Vehicle Combined */}
+              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 p-2.5 rounded-xl bg-emerald-50/40 border border-emerald-100">
+                {!editingOutward && (
+                  <>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Amount Received (Opt.)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        value={outInitialAmountReceived || ''}
+                        onChange={(e) => setOutInitialAmountReceived(Number(e.target.value))}
+                        placeholder="0 (Unpaid)"
+                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl"
+                      />
+                    </div>
+                    <PaymentModeSelector
+                      value={outInitialPaymentMode}
+                      onChange={(mode) => setOutInitialPaymentMode(mode as PaymentMode)}
                     />
-                  </div>
-                  <PaymentModeSelector
-                    value={outInitialPaymentMode}
-                    onChange={(mode) => setOutInitialPaymentMode(mode as PaymentMode)}
-                  />
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Payment Reference</label>
-                    <input
-                      value={outInitialPaymentRef}
-                      onChange={(e) => setOutInitialPaymentRef(e.target.value)}
-                      placeholder="UTR / Ref No."
-                      className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Logistics & Vehicle */}
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Payment Ref</label>
+                      <input
+                        value={outInitialPaymentRef}
+                        onChange={(e) => setOutInitialPaymentRef(e.target.value)}
+                        placeholder="UTR / Ref No."
+                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl"
+                      />
+                    </div>
+                  </>
+                )}
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Vehicle Type</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Vehicle Type</label>
                   <select
                     value={outVehicleType}
                     onChange={(e) => {
@@ -2233,7 +2214,7 @@ export const InwardOutwardPage: React.FC = () => {
                       setOutVehicleId(match?.id || '');
                       setOutVehicleNumber(match?.vehicleNumber || '');
                     }}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl bg-white"
                   >
                     <option value="Own">Own Vehicle</option>
                     <option value="Hired">Hired Vehicle</option>
@@ -2241,7 +2222,7 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Registered Vehicle</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Registered Vehicle</label>
                   <select
                     value={outVehicleId}
                     onChange={(e) => {
@@ -2253,7 +2234,7 @@ export const InwardOutwardPage: React.FC = () => {
                         setOutVehicleType(match.type);
                       }
                     }}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl bg-white"
                   >
                     <option value="">-- Manual / None --</option>
                     {state.vehicles
@@ -2267,59 +2248,49 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Vehicle Number *</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Vehicle Number *</label>
                   <input
                     required
                     value={outVehicleNumber}
                     onChange={(e) => setOutVehicleNumber(e.target.value.toUpperCase())}
                     placeholder="GJ-16-XX-0000"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl uppercase font-mono"
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl uppercase font-mono bg-white"
                   />
                 </div>
+              </div>
 
+              {/* Row 5: Driver, Delivery Person & Remarks */}
+              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Driver Name</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Driver Name</label>
                   <input
                     value={outDriverName}
                     onChange={(e) => setOutDriverName(e.target.value)}
                     placeholder="Driver name"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
                   />
                 </div>
-              </div>
-
-              {/* Challan & Delivery Person */}
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Challan Number (Optional)</label>
-                  <input
-                    value={outChallanNumber}
-                    onChange={(e) => setOutChallanNumber(e.target.value)}
-                    placeholder="Optional challan no."
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Delivery Person (Customer)</label>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Delivery Person (Customer)</label>
                   <input
                     value={outDeliveryPerson}
                     onChange={(e) => setOutDeliveryPerson(e.target.value)}
                     placeholder="Site supervisor / Contact"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
                   />
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Remarks</label>
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Remarks</label>
                   <input
                     value={outRemarks}
                     onChange={(e) => setOutRemarks(e.target.value)}
                     placeholder="Delivery instructions / notes"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-between pt-2 border-t border-slate-100">
                 {!editingOutward ? (
                   <button
                     type="button"
@@ -2327,7 +2298,7 @@ export const InwardOutwardPage: React.FC = () => {
                       localStorage.removeItem('ankur_draft_outward_v1');
                       resetOutwardToDefaults();
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-xl transition-colors border border-rose-200"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-xl transition-colors border border-rose-200"
                     title="Clear current draft fields and reset to defaults"
                   >
                     <RotateCcw className="w-3.5 h-3.5" /> Clear Draft
@@ -2339,13 +2310,13 @@ export const InwardOutwardPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setModalOpen(false)}
-                    className="px-4 py-2 text-sm bg-slate-100 hover:bg-slate-200 rounded-xl font-medium transition-colors"
+                    className="px-4 py-1.5 text-xs bg-slate-100 hover:bg-slate-200 rounded-xl font-medium transition-colors"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition-colors"
+                    className="px-5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition-colors"
                   >
                     {editingOutward ? 'Update Outward & Invoice' : 'Save Outward & Sales Invoice'}
                   </button>

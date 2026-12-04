@@ -277,104 +277,39 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
       onClose={onClose}
       title={editingParty ? `Edit Party (${editingParty.partyCode})` : 'Add New Party'}
       subtitle="A single party can act as Customer, Supplier, or Both without creating duplicates."
-      maxWidth="2xl"
+      maxWidth="5xl"
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">Party Type *</label>
             <select
               value={type}
               onChange={(e) => setType(e.target.value as PartyType)}
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+              className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
             >
               <option value="Customer">Customer</option>
               <option value="Supplier">Supplier</option>
               <option value="Both">Both (Customer & Supplier)</option>
             </select>
           </div>
-          <div>
+          <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-slate-600 mb-1">Party Name *</label>
             <input
               required
               value={partyName}
               onChange={(e) => setPartyName(e.target.value)}
               placeholder="e.g. Patel Infrastructure"
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+              className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
             />
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Status</label>
-            <select
-              value={status}
-              onChange={(e) => setStatus(e.target.value as StatusType)}
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
-            >
-              <option value="Active">Active</option>
-              <option value="Inactive">Inactive</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Company Association */}
-        <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
-          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-            Company Association (Optional)
-          </label>
-          <div className="flex flex-wrap gap-2">
-            {[
-              { id: 'none', label: 'Other / No Company' },
-              { id: 'existing', label: 'Select Existing Company' },
-              { id: 'new', label: 'Enter New Company Name' },
-            ].map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setCompanyMode(opt.id as 'none' | 'existing' | 'new')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                  companyMode === opt.id
-                    ? 'bg-[#00254f] text-white border-[#00254f]'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          {companyMode === 'existing' && (
-            <select
-              value={companyId}
-              onChange={(e) => setCompanyId(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
-            >
-              <option value="">-- Choose Company --</option>
-              {state.companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c.city})
-                </option>
-              ))}
-            </select>
-          )}
-
-          {companyMode === 'new' && (
-            <input
-              value={newCompanyName}
-              onChange={(e) => setNewCompanyName(e.target.value)}
-              placeholder="Enter new company name (e.g. Gujarat Infra LLP)"
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
-            />
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">Contact Person</label>
             <input
               value={contactPerson}
               onChange={(e) => setContactPerson(e.target.value)}
-              placeholder="Primary contact name"
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+              placeholder="Primary contact"
+              className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
             />
           </div>
           <div>
@@ -384,21 +319,32 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
               value={mobile}
               onChange={(e) => setMobile(e.target.value)}
               placeholder="10-digit mobile"
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+              className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Alternate Mobile</label>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Status</label>
+            <select
+              value={status}
+              onChange={(e) => setStatus(e.target.value as StatusType)}
+              className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+            >
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Alt Mobile</label>
             <input
               value={alternateMobile}
               onChange={(e) => setAlternateMobile(e.target.value)}
               placeholder="Optional"
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+              className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
             />
           </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">Email</label>
             <input
@@ -406,7 +352,7 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="accounts@company.in"
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+              className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
             />
           </div>
           <div>
@@ -415,12 +361,9 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
               value={gstNumber}
               onChange={(e) => setGstNumber(e.target.value.toUpperCase())}
               placeholder="24XXXXX0000X1Z5"
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 uppercase"
+              className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 uppercase"
             />
           </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">City *</label>
             <input
@@ -428,7 +371,7 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
               value={city}
               onChange={(e) => setCity(e.target.value)}
               placeholder="Bharuch / Surat"
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+              className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
             />
           </div>
           <div>
@@ -437,7 +380,7 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
               required
               value={stateName}
               onChange={(e) => setStateName(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+              className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
             />
           </div>
           <div>
@@ -446,13 +389,75 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
               value={pinCode}
               onChange={(e) => setPinCode(e.target.value)}
               placeholder="392130"
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+              className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+            />
+          </div>
+        </div>
+
+        {/* Company Association + Remarks on 1 Row */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200/80 items-end">
+          <div className="lg:col-span-2 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider mr-1">
+                Company (Optional):
+              </label>
+              {[
+                { id: 'none', label: 'Other / No Company' },
+                { id: 'existing', label: 'Existing Company' },
+                { id: 'new', label: 'New Company' },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setCompanyMode(opt.id as 'none' | 'existing' | 'new')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${companyMode === opt.id
+                      ? 'bg-[#00254f] text-white border-[#00254f]'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            {companyMode === 'existing' && (
+              <select
+                value={companyId}
+                onChange={(e) => setCompanyId(e.target.value)}
+                className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+              >
+                <option value="">-- Choose Company --</option>
+                {state.companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.city})
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {companyMode === 'new' && (
+              <input
+                value={newCompanyName}
+                onChange={(e) => setNewCompanyName(e.target.value)}
+                placeholder="Enter new company name (e.g. Gujarat Infra LLP)"
+                className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+              />
+            )}
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Remarks</label>
+            <input
+              value={remarks}
+              onChange={(e) => setRemarks(e.target.value)}
+              placeholder="Optional notes"
+              className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
             />
           </div>
         </div>
 
         {/* Multiple Addresses Section */}
-        <div className="p-3.5 rounded-2xl bg-blue-50/50 border border-blue-100 space-y-3">
+        <div className="p-3 rounded-2xl bg-blue-50/50 border border-blue-100 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5 text-blue-600" />
@@ -467,11 +472,11 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
             </button>
           </div>
 
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {addressesList.map((addr, idx) => (
               <div
                 key={idx}
-                className="p-3 rounded-xl bg-white border border-slate-200/80 space-y-2"
+                className="p-2.5 rounded-xl bg-white border border-slate-200/80 space-y-1.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold text-slate-500 uppercase">
@@ -481,11 +486,10 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
                     <button
                       type="button"
                       onClick={() => updateDraftAddress(idx, { isDefault: true })}
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors ${
-                        addr.isDefault
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors ${addr.isDefault
                           ? 'bg-blue-600 text-white border-blue-600'
                           : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-blue-50'
-                      }`}
+                        }`}
                     >
                       <Star className="w-2.5 h-2.5" />
                       {addr.isDefault ? 'Default' : 'Set Default'}
@@ -505,31 +509,22 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">
-                      Address Label
-                    </label>
                     <input
                       value={addr.addressName}
                       onChange={(e) => updateDraftAddress(idx, { addressName: e.target.value })}
-                      placeholder="e.g. Site 2 / Godown"
+                      placeholder="Label (e.g. Site 2 / Godown)"
                       className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500"
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">
-                      Full Address
-                    </label>
                     <input
                       value={addr.fullAddress}
                       onChange={(e) => updateDraftAddress(idx, { fullAddress: e.target.value })}
-                      placeholder="Plot / Survey / Site address"
+                      placeholder="Full Address (Plot / Survey / Site)"
                       className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">
-                      City
-                    </label>
                     <input
                       value={addr.city}
                       onChange={(e) => updateDraftAddress(idx, { city: e.target.value })}
@@ -541,16 +536,6 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
               </div>
             ))}
           </div>
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">Remarks</label>
-          <input
-            value={remarks}
-            onChange={(e) => setRemarks(e.target.value)}
-            placeholder="Optional notes"
-            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
-          />
         </div>
 
         <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-100">

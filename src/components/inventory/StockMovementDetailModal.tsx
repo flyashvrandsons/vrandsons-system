@@ -88,9 +88,9 @@ export const StockMovementDetailModal: React.FC<StockMovementDetailModalProps> =
       onClose={onClose}
       title={`Stock Movement Details — ${movement.referenceNumber}`}
       subtitle={`${movement.movementType} • Recorded on ${formatDate(movement.date)}`}
-      maxWidth="4xl"
+      maxWidth="5xl"
     >
-      <div className="p-6 space-y-6 overflow-y-auto max-h-[75vh]">
+      <div className="space-y-4">
         {/* Top Stock Impact Badge & Summary */}
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-4 rounded-2xl bg-gradient-to-br from-slate-50 to-blue-50/50 border border-slate-200/80">
           <div>

@@ -179,9 +179,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           ? 'Affects only Receivable ledger. Never offsets supplier payables.'
           : 'Affects only Payable ledger. Never offsets customer receivables.'
       }
-      maxWidth="2xl"
+      maxWidth="4xl"
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -284,9 +284,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                 No pending {direction === 'CustomerReceipt' ? 'invoices' : 'bills'} for this party. Payment will be recorded as Advance.
               </p>
             ) : (
-              <div className="max-h-52 overflow-y-auto divide-y divide-slate-100">
+              <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:gap-px bg-slate-100">
                 {pendingDocs.map((doc) => (
-                  <div key={doc.id} className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+                  <div key={doc.id} className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs bg-white">
                     <div>
                       <p className="font-bold text-slate-900">{doc.number}</p>
                       <p className="text-slate-500">
