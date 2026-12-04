@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import {
   AdjustmentNote,
   BusinessSettings,
@@ -44,6 +44,8 @@ import {
 } from '../utils/calculations';
 import {
   loadERPStateFromSupabase,
+  setSupabaseErrorHandler,
+  syncAllLocalStateToSupabase,
   upsertCompanyInSupabase,
   upsertPartyInSupabase,
   upsertPartyAddressInSupabase,
@@ -57,12 +59,26 @@ import {
   upsertSupplierPaymentInSupabase,
   upsertVehicleExpenseInSupabase,
   upsertAdjustmentInSupabase,
+  upsertStockAdjustmentInSupabase,
   upsertSettingsInSupabase,
   deleteRecordFromSupabase,
 } from '../services/supabaseService';
-import { isSupabaseConfigured } from '../lib/supabase';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 const STORAGE_KEY = 'ankur_brick_erp_clean_v1';
+
+function nextSimpleCode(prefix: string, existingCodes: string[], pad: number): string {
+  let max = 0;
+  const re = new RegExp(`^${prefix}-(\\d+)$`, 'i');
+  for (const code of existingCodes) {
+    const m = code.match(re);
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (n > max) max = n;
+    }
+  }
+  return `${prefix}-${String(max + 1).padStart(pad, '0')}`;
+}
 
 export interface InwardFormPayload {
   date: string;
@@ -138,8 +154,13 @@ export interface ConfirmDialogOptions {
   onConfirm: () => void;
 }
 
+export type DbSyncStatus = 'syncing' | 'synced' | 'error' | 'offline';
+
 interface ERPContextValue {
   state: ERPState;
+  syncStatus: DbSyncStatus;
+  lastSyncedAt: string | null;
+  refreshFromDatabase: (showToast?: boolean) => Promise<void>;
   toasts: ToastMessage[];
   addToast: (toast: Omit<ToastMessage, 'id'>) => void;
   dismissToast: (id: string) => void;
@@ -222,8 +243,17 @@ function loadInitialState(): ERPState {
 
 export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<ERPState>(loadInitialState);
+  const [syncStatus, setSyncStatus] = useState<DbSyncStatus>(
+    isSupabaseConfigured ? 'syncing' : 'offline'
+  );
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [confirmOptions, setConfirmOptions] = useState<ConfirmDialogOptions | null>(null);
+
+  const inFlightWritesRef = useRef(0);
+  const lastMutationAtRef = useRef(0);
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   useEffect(() => {
     try {
@@ -232,22 +262,6 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // ignore storage quota errors
     }
   }, [state]);
-
-  useEffect(() => {
-    async function initFromSupabase() {
-      if (isSupabaseConfigured) {
-        const remote = await loadERPStateFromSupabase();
-        if (remote) {
-          setState((prev) => ({
-            ...prev,
-            ...remote,
-            settings: remote.settings || prev.settings,
-          }));
-        }
-      }
-    }
-    initFromSupabase();
-  }, []);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -262,6 +276,186 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [dismissToast]
   );
 
+  // Wire global Supabase error alerts so DB failures are never silent
+  useEffect(() => {
+    setSupabaseErrorHandler((operation, message) => {
+      setSyncStatus('error');
+      addToast({
+        type: 'error',
+        title: `Database Error (${operation})`,
+        description: message,
+      });
+    });
+    return () => setSupabaseErrorHandler(null);
+  }, [addToast]);
+
+  const trackWrite = useCallback(<T,>(promise: Promise<T>): Promise<T> => {
+    inFlightWritesRef.current += 1;
+    setSyncStatus('syncing');
+    return promise
+      .then((res) => {
+        setSyncStatus((prev) => (prev === 'error' ? 'error' : 'synced'));
+        setLastSyncedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+        return res;
+      })
+      .finally(() => {
+        inFlightWritesRef.current = Math.max(0, inFlightWritesRef.current - 1);
+        lastMutationAtRef.current = Date.now();
+      });
+  }, []);
+
+  const refreshFromDatabase = useCallback(
+    async (showToast = false) => {
+      if (!isSupabaseConfigured) {
+        setSyncStatus('offline');
+        return;
+      }
+      // Avoid overwriting optimistic local updates while a write just started/finished
+      if (!showToast && (inFlightWritesRef.current > 0 || Date.now() - lastMutationAtRef.current < 2000)) {
+        return;
+      }
+
+      setSyncStatus('syncing');
+      const remote = await loadERPStateFromSupabase();
+      if (!remote) {
+        setSyncStatus('error');
+        return;
+      }
+
+      if (remote.hasRemoteBusinessData) {
+        setState((prev) => ({
+          ...prev,
+          ...remote.partial,
+          settings: remote.partial.settings
+            ? { ...prev.settings, ...remote.partial.settings }
+            : prev.settings,
+        }));
+      } else {
+        // Also merge settings if only settings exist
+        if (remote.partial.settings) {
+          setState((prev) => ({
+            ...prev,
+            settings: { ...prev.settings, ...remote.partial.settings },
+          }));
+        }
+      }
+
+      setSyncStatus('synced');
+      setLastSyncedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+      if (showToast) {
+        addToast({ type: 'info', title: 'Synced with database', description: 'Latest records loaded.' });
+      }
+    },
+    [addToast]
+  );
+
+  // Initial load + migrate existing local data if Supabase starts completely empty
+  useEffect(() => {
+    let cancelled = false;
+
+    async function initFromSupabase() {
+      if (!isSupabaseConfigured) {
+        setSyncStatus('offline');
+        return;
+      }
+      setSyncStatus('syncing');
+      const remote = await loadERPStateFromSupabase();
+      if (cancelled) return;
+
+      if (!remote) {
+        setSyncStatus('error');
+        return;
+      }
+
+      if (!remote.hasRemoteBusinessData) {
+        // Check if current browser has local records created before Supabase was active
+        const migrated = await syncAllLocalStateToSupabase(stateRef.current);
+        if (cancelled) return;
+        if (migrated) {
+          const freshRemote = await loadERPStateFromSupabase();
+          if (!cancelled && freshRemote) {
+            setState((prev) => ({
+              ...prev,
+              ...freshRemote.partial,
+              settings: freshRemote.partial.settings
+                ? { ...prev.settings, ...freshRemote.partial.settings }
+                : prev.settings,
+            }));
+          }
+          addToast({
+            type: 'success',
+            title: 'Local entries synced to database',
+            description: 'All existing records are now saved in Supabase for all devices.',
+          });
+        } else if (remote.partial.settings) {
+          setState((prev) => ({
+            ...prev,
+            settings: { ...prev.settings, ...remote.partial.settings },
+          }));
+        }
+      } else {
+        setState((prev) => ({
+          ...prev,
+          ...remote.partial,
+          settings: remote.partial.settings
+            ? { ...prev.settings, ...remote.partial.settings }
+            : prev.settings,
+        }));
+      }
+
+      setSyncStatus('synced');
+      setLastSyncedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    }
+
+    initFromSupabase();
+
+    // Multi-device synchronization: refresh on tab focus, visibility, periodic poll, and Realtime events
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshFromDatabase(false);
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+
+    const pollTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refreshFromDatabase(false);
+      }
+    }, 15000);
+
+    let debounceTimer: number | null = null;
+    const channel = isSupabaseConfigured
+      ? supabase
+          .channel('erp-db-sync')
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public' },
+            () => {
+              if (inFlightWritesRef.current > 0 || Date.now() - lastMutationAtRef.current < 2000) {
+                return;
+              }
+              if (debounceTimer) window.clearTimeout(debounceTimer);
+              debounceTimer = window.setTimeout(() => {
+                void refreshFromDatabase(false);
+              }, 700);
+            }
+          )
+          .subscribe()
+      : null;
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.clearInterval(pollTimer);
+      if (debounceTimer) window.clearTimeout(debounceTimer);
+      if (channel) {
+        void supabase.removeChannel(channel);
+      }
+    };
+  }, [addToast, refreshFromDatabase]);
+
   const requestConfirm = useCallback((options: ConfirmDialogOptions) => {
     setConfirmOptions(options);
   }, []);
@@ -273,18 +467,19 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const resetDemoData = useCallback(() => {
     const fresh = createDemoERPState();
     setState(fresh);
-    addToast({ type: 'info', title: 'Demo data restored', description: 'All Gujarat sample ERP records reloaded.' });
-  }, [addToast]);
+    void trackWrite(syncAllLocalStateToSupabase(fresh));
+    addToast({ type: 'info', title: 'Demo data restored', description: 'All Gujarat sample ERP records reloaded & synced.' });
+  }, [addToast, trackWrite]);
 
   const clearAllData = useCallback(() => {
     const empty = createEmptyERPState();
     setState(empty);
-    addToast({ type: 'info', title: 'All data cleared', description: 'System reset to blank state.' });
+    addToast({ type: 'info', title: 'Local view cleared', description: 'Use Refresh Database to reload shared DB records.' });
   }, [addToast]);
 
   // ---------------- COMPANIES ----------------
   const addCompany = (data: Omit<Company, 'id' | 'companyCode' | 'createdAt'>): Company => {
-    const code = `CMP-${String(state.companies.length + 1).padStart(3, '0')}`;
+    const code = nextSimpleCode('CMP', state.companies.map((c) => c.companyCode), 3);
     const company: Company = {
       ...data,
       id: generateId('comp'),
@@ -292,7 +487,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: new Date().toISOString().slice(0, 10),
     };
     setState((prev) => ({ ...prev, companies: [company, ...prev.companies] }));
-    upsertCompanyInSupabase(company);
+    void trackWrite(upsertCompanyInSupabase(company));
     addToast({ type: 'success', title: 'Company added', description: company.name });
     return company;
   };
@@ -301,7 +496,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setState((prev) => {
       const updated = prev.companies.map((c) => (c.id === id ? { ...c, ...data } : c));
       const target = updated.find((c) => c.id === id);
-      if (target) upsertCompanyInSupabase(target);
+      if (target) void trackWrite(upsertCompanyInSupabase(target));
       return { ...prev, companies: updated };
     });
     addToast({ type: 'success', title: 'Company updated' });
@@ -318,27 +513,23 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
     setState((prev) => ({ ...prev, companies: prev.companies.filter((c) => c.id !== id) }));
-    deleteRecordFromSupabase('companies', id);
+    void trackWrite(deleteRecordFromSupabase('companies', id));
     addToast({ type: 'success', title: 'Company deleted' });
     return true;
   };
 
   // ---------------- PARTIES & ADDRESSES ----------------
   const addParty = (data: Omit<Party, 'id' | 'partyCode' | 'createdAt'>): Party => {
-    const partyCode = nextDocNumber(
-      state.settings.partyPrefix || 'PRT',
-      state.parties.map((p) => p.partyCode),
-      ''
-    ).replace('-/', '-');
+    const partyPrefix = state.settings.partyPrefix || 'PRT';
+    const partyCode = nextSimpleCode(partyPrefix, state.parties.map((p) => p.partyCode), 4);
     const party: Party = {
       ...data,
       id: generateId('party'),
-      partyCode: `PRT-${String(state.parties.length + 1).padStart(4, '0')}`,
+      partyCode,
       createdAt: new Date().toISOString().slice(0, 10),
     };
-    void partyCode;
     setState((prev) => ({ ...prev, parties: [party, ...prev.parties] }));
-    upsertPartyInSupabase(party);
+    void trackWrite(upsertPartyInSupabase(party));
     addToast({ type: 'success', title: 'Party saved', description: `${party.partyName} (${party.type})` });
     return party;
   };
@@ -347,7 +538,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setState((prev) => {
       const updated = prev.parties.map((p) => (p.id === id ? { ...p, ...data } : p));
       const target = updated.find((p) => p.id === id);
-      if (target) upsertPartyInSupabase(target);
+      if (target) void trackWrite(upsertPartyInSupabase(target));
       return { ...prev, parties: updated };
     });
     addToast({ type: 'success', title: 'Party updated' });
@@ -373,7 +564,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       parties: prev.parties.filter((p) => p.id !== id),
       partyAddresses: prev.partyAddresses.filter((a) => a.partyId !== id),
     }));
-    deleteRecordFromSupabase('parties', id);
+    void trackWrite(deleteRecordFromSupabase('parties', id));
     addToast({ type: 'success', title: 'Party deleted' });
     return true;
   };
@@ -388,12 +579,17 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const updated = prev.partyAddresses.map((a) =>
         a.partyId === data.partyId && shouldBeDefault ? { ...a, isDefault: false } : a
       );
+      if (shouldBeDefault) {
+        updated
+          .filter((a) => a.partyId === data.partyId)
+          .forEach((a) => void trackWrite(upsertPartyAddressInSupabase(a)));
+      }
       return {
         ...prev,
         partyAddresses: [finalAddr, ...updated],
       };
     });
-    upsertPartyAddressInSupabase(finalAddr);
+    void trackWrite(upsertPartyAddressInSupabase(finalAddr));
     addToast({ type: 'success', title: 'Address added' });
     return finalAddr;
   };
@@ -402,13 +598,17 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setState((prev) => {
       const target = prev.partyAddresses.find((a) => a.id === id);
       if (!target) return prev;
+      const nextAddresses = prev.partyAddresses.map((a) => {
+        if (a.id === id) return { ...a, ...data };
+        if (data.isDefault && a.partyId === target.partyId) return { ...a, isDefault: false };
+        return a;
+      });
+      nextAddresses
+        .filter((a) => a.id === id || (data.isDefault && a.partyId === target.partyId))
+        .forEach((a) => void trackWrite(upsertPartyAddressInSupabase(a)));
       return {
         ...prev,
-        partyAddresses: prev.partyAddresses.map((a) => {
-          if (a.id === id) return { ...a, ...data };
-          if (data.isDefault && a.partyId === target.partyId) return { ...a, isDefault: false };
-          return a;
-        }),
+        partyAddresses: nextAddresses,
       };
     });
     addToast({ type: 'success', title: 'Address updated' });
@@ -419,17 +619,23 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       partyAddresses: prev.partyAddresses.filter((a) => a.id !== id),
     }));
-    deleteRecordFromSupabase('party_addresses', id);
+    void trackWrite(deleteRecordFromSupabase('party_addresses', id));
     addToast({ type: 'success', title: 'Address removed' });
   };
 
   const setDefaultAddress = (partyId: string, addressId: string) => {
-    setState((prev) => ({
-      ...prev,
-      partyAddresses: prev.partyAddresses.map((a) =>
+    setState((prev) => {
+      const nextAddresses = prev.partyAddresses.map((a) =>
         a.partyId === partyId ? { ...a, isDefault: a.id === addressId } : a
-      ),
-    }));
+      );
+      nextAddresses
+        .filter((a) => a.partyId === partyId)
+        .forEach((a) => void trackWrite(upsertPartyAddressInSupabase(a)));
+      return {
+        ...prev,
+        partyAddresses: nextAddresses,
+      };
+    });
     addToast({ type: 'success', title: 'Default address updated' });
   };
 
@@ -437,7 +643,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addRawMaterial = (data: Omit<RawMaterial, 'id'>): RawMaterial => {
     const item: RawMaterial = { ...data, id: generateId('rm') };
     setState((prev) => ({ ...prev, rawMaterials: [...prev.rawMaterials, item] }));
-    upsertRawMaterialInSupabase(item);
+    void trackWrite(upsertRawMaterialInSupabase(item));
     addToast({ type: 'success', title: 'Raw material added', description: item.name });
     return item;
   };
@@ -446,7 +652,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setState((prev) => {
       const updated = prev.rawMaterials.map((m) => (m.id === id ? { ...m, ...data } : m));
       const target = updated.find((m) => m.id === id);
-      if (target) upsertRawMaterialInSupabase(target);
+      if (target) void trackWrite(upsertRawMaterialInSupabase(target));
       return { ...prev, rawMaterials: updated };
     });
     addToast({ type: 'success', title: 'Raw material updated' });
@@ -465,7 +671,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
     setState((prev) => ({ ...prev, rawMaterials: prev.rawMaterials.filter((m) => m.id !== id) }));
-    deleteRecordFromSupabase('raw_materials', id);
+    void trackWrite(deleteRecordFromSupabase('raw_materials', id));
     addToast({ type: 'success', title: 'Raw material deleted' });
     return true;
   };
@@ -473,7 +679,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addProduct = (data: Omit<Product, 'id'>): Product => {
     const item: Product = { ...data, id: generateId('prd') };
     setState((prev) => ({ ...prev, products: [...prev.products, item] }));
-    upsertProductInSupabase(item);
+    void trackWrite(upsertProductInSupabase(item));
     addToast({ type: 'success', title: 'Product added', description: item.name });
     return item;
   };
@@ -482,7 +688,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setState((prev) => {
       const updated = prev.products.map((p) => (p.id === id ? { ...p, ...data } : p));
       const target = updated.find((p) => p.id === id);
-      if (target) upsertProductInSupabase(target);
+      if (target) void trackWrite(upsertProductInSupabase(target));
       return { ...prev, products: updated };
     });
     addToast({ type: 'success', title: 'Product updated' });
@@ -501,7 +707,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
     setState((prev) => ({ ...prev, products: prev.products.filter((p) => p.id !== id) }));
-    deleteRecordFromSupabase('products', id);
+    void trackWrite(deleteRecordFromSupabase('products', id));
     addToast({ type: 'success', title: 'Product deleted' });
     return true;
   };
@@ -638,8 +844,11 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       purchaseBills: [bill, ...prev.purchaseBills],
       supplierPayments: newPayment ? [newPayment, ...prev.supplierPayments] : prev.supplierPayments,
     }));
-    upsertInwardAndBillInSupabase(inward, bill);
-    if (newPayment) upsertSupplierPaymentInSupabase(newPayment);
+    void trackWrite(
+      upsertInwardAndBillInSupabase(inward, bill).then(() => {
+        if (newPayment) return upsertSupplierPaymentInSupabase(newPayment);
+      })
+    );
 
     addToast({
       type: 'success',
@@ -696,74 +905,71 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const fy = getFinancialYear(payload.date);
 
+    const updatedInward: InwardTransaction = {
+      ...existing,
+      date: payload.date,
+      financialYear: fy,
+      partyId: payload.partyId,
+      companyId: party.companyId,
+      rawMaterialId: payload.rawMaterialId,
+      quantity: payload.quantity,
+      unit: payload.unit,
+      normalizedKg: calc.normalizedKg,
+      purchaseRate: payload.purchaseRate,
+      rateUnit: payload.rateUnit,
+      subtotal: calc.subtotal,
+      discount: payload.discount,
+      freightCharges: payload.freightCharges,
+      taxPercent: payload.gstMode === 'NONE' ? 0 : payload.taxPercent,
+      taxAmount: calc.taxAmount,
+      finalAmount: calc.finalAmount,
+      paymentDueDate: payload.paymentDueDate,
+      vehicleType: payload.vehicleType,
+      vehicleId: payload.vehicleId,
+      vehicleNumber: payload.vehicleNumber,
+      driverName: payload.driverName,
+      challanNumber: payload.challanNumber,
+      factoryDeliveryAddress: payload.factoryDeliveryAddress,
+      deliveryPerson: payload.deliveryPerson,
+      remarks: payload.remarks,
+    };
+
+    const updatedBill: PurchaseBill = {
+      ...existingBill,
+      date: payload.date,
+      dueDate: payload.paymentDueDate,
+      financialYear: fy,
+      partyId: payload.partyId,
+      companyId: party.companyId,
+      rawMaterialId: payload.rawMaterialId,
+      quantity: payload.quantity,
+      unit: payload.unit,
+      normalizedKg: calc.normalizedKg,
+      rate: payload.purchaseRate,
+      rateUnit: payload.rateUnit,
+      subtotal: calc.subtotal,
+      discount: payload.discount,
+      freightCharges: payload.freightCharges,
+      taxableAmount: calc.taxableAmount,
+      taxPercent: payload.gstMode === 'NONE' ? 0 : payload.taxPercent,
+      gstMode: payload.gstMode,
+      cgst: calc.cgst,
+      sgst: calc.sgst,
+      igst: calc.igst,
+      taxAmount: calc.taxAmount,
+      roundOff: calc.roundOff,
+      finalAmount: calc.finalAmount,
+      challanNumber: payload.challanNumber,
+      vehicleNumber: payload.vehicleNumber,
+      remarks: payload.remarks,
+    };
+
     setState((prev) => ({
       ...prev,
-      inwardTransactions: prev.inwardTransactions.map((i) =>
-        i.id === inwardId
-          ? {
-              ...i,
-              date: payload.date,
-              financialYear: fy,
-              partyId: payload.partyId,
-              companyId: party.companyId,
-              rawMaterialId: payload.rawMaterialId,
-              quantity: payload.quantity,
-              unit: payload.unit,
-              normalizedKg: calc.normalizedKg,
-              purchaseRate: payload.purchaseRate,
-              rateUnit: payload.rateUnit,
-              subtotal: calc.subtotal,
-              discount: payload.discount,
-              freightCharges: payload.freightCharges,
-              taxPercent: payload.gstMode === 'NONE' ? 0 : payload.taxPercent,
-              taxAmount: calc.taxAmount,
-              finalAmount: calc.finalAmount,
-              paymentDueDate: payload.paymentDueDate,
-              vehicleType: payload.vehicleType,
-              vehicleId: payload.vehicleId,
-              vehicleNumber: payload.vehicleNumber,
-              driverName: payload.driverName,
-              challanNumber: payload.challanNumber,
-              factoryDeliveryAddress: payload.factoryDeliveryAddress,
-              deliveryPerson: payload.deliveryPerson,
-              remarks: payload.remarks,
-            }
-          : i
-      ),
-      purchaseBills: prev.purchaseBills.map((b) =>
-        b.id === existingBill.id
-          ? {
-              ...b,
-              date: payload.date,
-              dueDate: payload.paymentDueDate,
-              financialYear: fy,
-              partyId: payload.partyId,
-              companyId: party.companyId,
-              rawMaterialId: payload.rawMaterialId,
-              quantity: payload.quantity,
-              unit: payload.unit,
-              normalizedKg: calc.normalizedKg,
-              rate: payload.purchaseRate,
-              rateUnit: payload.rateUnit,
-              subtotal: calc.subtotal,
-              discount: payload.discount,
-              freightCharges: payload.freightCharges,
-              taxableAmount: calc.taxableAmount,
-              taxPercent: payload.gstMode === 'NONE' ? 0 : payload.taxPercent,
-              gstMode: payload.gstMode,
-              cgst: calc.cgst,
-              sgst: calc.sgst,
-              igst: calc.igst,
-              taxAmount: calc.taxAmount,
-              roundOff: calc.roundOff,
-              finalAmount: calc.finalAmount,
-              challanNumber: payload.challanNumber,
-              vehicleNumber: payload.vehicleNumber,
-              remarks: payload.remarks,
-            }
-          : b
-      ),
+      inwardTransactions: prev.inwardTransactions.map((i) => (i.id === inwardId ? updatedInward : i)),
+      purchaseBills: prev.purchaseBills.map((b) => (b.id === existingBill.id ? updatedBill : b)),
     }));
+    void trackWrite(upsertInwardAndBillInSupabase(updatedInward, updatedBill));
 
     addToast({ type: 'success', title: 'Inward & Purchase Bill updated' });
     return true;
@@ -799,7 +1005,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       inwardTransactions: prev.inwardTransactions.filter((i) => i.id !== inwardId),
       purchaseBills: prev.purchaseBills.filter((b) => b.id !== existingBill.id),
     }));
-    deleteRecordFromSupabase('inward_transactions', inwardId);
+    void trackWrite(deleteRecordFromSupabase('inward_transactions', inwardId));
     addToast({ type: 'success', title: 'Inward & Purchase Bill deleted' });
     return true;
   };
@@ -867,7 +1073,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       productionTransactions: [prod, ...prev.productionTransactions],
     }));
-    upsertProductionInSupabase(prod);
+    void trackWrite(upsertProductionInSupabase(prod));
 
     addToast({
       type: 'success',
@@ -918,28 +1124,26 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const fy = getFinancialYear(payload.date);
+    const updatedProd: ProductionTransaction = {
+      ...existing,
+      date: payload.date,
+      financialYear: fy,
+      batchNumber: payload.batchNumber,
+      rawMaterialId: rawId,
+      rawMaterialConsumed: rawQty,
+      consumptionUnit: rawUnit,
+      normalizedConsumedKg: newConsumedKg,
+      productId: payload.productId,
+      totalManufactured: payload.totalManufactured,
+      damagedRejected: payload.damagedRejected,
+      netGoodBricks: newNetGood,
+      remarks: payload.remarks,
+    };
     setState((prev) => ({
       ...prev,
-      productionTransactions: prev.productionTransactions.map((p) =>
-        p.id === id
-          ? {
-              ...p,
-              date: payload.date,
-              financialYear: fy,
-              batchNumber: payload.batchNumber,
-              rawMaterialId: rawId,
-              rawMaterialConsumed: rawQty,
-              consumptionUnit: rawUnit,
-              normalizedConsumedKg: newConsumedKg,
-              productId: payload.productId,
-              totalManufactured: payload.totalManufactured,
-              damagedRejected: payload.damagedRejected,
-              netGoodBricks: newNetGood,
-              remarks: payload.remarks,
-            }
-          : p
-      ),
+      productionTransactions: prev.productionTransactions.map((p) => (p.id === id ? updatedProd : p)),
     }));
+    void trackWrite(upsertProductionInSupabase(updatedProd));
     addToast({ type: 'success', title: 'Production entry updated' });
     return true;
   };
@@ -960,7 +1164,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       productionTransactions: prev.productionTransactions.filter((p) => p.id !== id),
     }));
-    deleteRecordFromSupabase('production_transactions', id);
+    void trackWrite(deleteRecordFromSupabase('production_transactions', id));
     addToast({ type: 'success', title: 'Production entry deleted' });
     return true;
   };
@@ -1105,8 +1309,11 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       salesInvoices: [invoice, ...prev.salesInvoices],
       customerPayments: newReceipt ? [newReceipt, ...prev.customerPayments] : prev.customerPayments,
     }));
-    upsertOutwardAndInvoiceInSupabase(outward, invoice);
-    if (newReceipt) upsertCustomerPaymentInSupabase(newReceipt);
+    void trackWrite(
+      upsertOutwardAndInvoiceInSupabase(outward, invoice).then(() => {
+        if (newReceipt) return upsertCustomerPaymentInSupabase(newReceipt);
+      })
+    );
 
     addToast({
       type: 'success',
@@ -1148,73 +1355,70 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const fy = getFinancialYear(payload.date);
 
+    const updatedOutward: OutwardTransaction = {
+      ...existing,
+      date: payload.date,
+      financialYear: fy,
+      partyId: payload.partyId,
+      companyId: party.companyId,
+      deliveryAddressId: payload.deliveryAddressId,
+      productId: payload.productId,
+      quantity: payload.quantity,
+      unit: payload.unit,
+      sellingRate: payload.sellingRate,
+      rateUnit: payload.rateUnit,
+      subtotal: calc.subtotal,
+      discount: payload.discount,
+      additionalCharges: payload.additionalCharges,
+      taxPercent: payload.gstMode === 'NONE' ? 0 : payload.taxPercent,
+      taxAmount: calc.taxAmount,
+      finalAmount: calc.finalAmount,
+      paymentDueDate: payload.paymentDueDate,
+      vehicleType: payload.vehicleType,
+      vehicleId: payload.vehicleId,
+      vehicleNumber: payload.vehicleNumber,
+      driverName: payload.driverName,
+      challanNumber: payload.challanNumber,
+      deliveryPerson: payload.deliveryPerson,
+      remarks: payload.remarks,
+    };
+
+    const updatedInvoice: SalesInvoice = {
+      ...existingInv,
+      date: payload.date,
+      dueDate: payload.paymentDueDate,
+      financialYear: fy,
+      partyId: payload.partyId,
+      companyId: party.companyId,
+      deliveryAddressId: payload.deliveryAddressId,
+      productId: payload.productId,
+      quantity: payload.quantity,
+      unit: payload.unit,
+      rate: payload.sellingRate,
+      rateUnit: payload.rateUnit,
+      subtotal: calc.subtotal,
+      discount: payload.discount,
+      additionalCharges: payload.additionalCharges,
+      taxableAmount: calc.taxableAmount,
+      taxPercent: payload.gstMode === 'NONE' ? 0 : payload.taxPercent,
+      gstMode: payload.gstMode,
+      cgst: calc.cgst,
+      sgst: calc.sgst,
+      igst: calc.igst,
+      taxAmount: calc.taxAmount,
+      roundOff: calc.roundOff,
+      finalAmount: calc.finalAmount,
+      challanNumber: payload.challanNumber,
+      vehicleNumber: payload.vehicleNumber,
+      remarks: payload.remarks,
+    };
+
     setState((prev) => ({
       ...prev,
-      outwardTransactions: prev.outwardTransactions.map((o) =>
-        o.id === outwardId
-          ? {
-              ...o,
-              date: payload.date,
-              financialYear: fy,
-              partyId: payload.partyId,
-              companyId: party.companyId,
-              deliveryAddressId: payload.deliveryAddressId,
-              productId: payload.productId,
-              quantity: payload.quantity,
-              unit: payload.unit,
-              sellingRate: payload.sellingRate,
-              rateUnit: payload.rateUnit,
-              subtotal: calc.subtotal,
-              discount: payload.discount,
-              additionalCharges: payload.additionalCharges,
-              taxPercent: payload.gstMode === 'NONE' ? 0 : payload.taxPercent,
-              taxAmount: calc.taxAmount,
-              finalAmount: calc.finalAmount,
-              paymentDueDate: payload.paymentDueDate,
-              vehicleType: payload.vehicleType,
-              vehicleId: payload.vehicleId,
-              vehicleNumber: payload.vehicleNumber,
-              driverName: payload.driverName,
-              challanNumber: payload.challanNumber,
-              deliveryPerson: payload.deliveryPerson,
-              remarks: payload.remarks,
-            }
-          : o
-      ),
-      salesInvoices: prev.salesInvoices.map((i) =>
-        i.id === existingInv.id
-          ? {
-              ...i,
-              date: payload.date,
-              dueDate: payload.paymentDueDate,
-              financialYear: fy,
-              partyId: payload.partyId,
-              companyId: party.companyId,
-              deliveryAddressId: payload.deliveryAddressId,
-              productId: payload.productId,
-              quantity: payload.quantity,
-              unit: payload.unit,
-              rate: payload.sellingRate,
-              rateUnit: payload.rateUnit,
-              subtotal: calc.subtotal,
-              discount: payload.discount,
-              additionalCharges: payload.additionalCharges,
-              taxableAmount: calc.taxableAmount,
-              taxPercent: payload.gstMode === 'NONE' ? 0 : payload.taxPercent,
-              gstMode: payload.gstMode,
-              cgst: calc.cgst,
-              sgst: calc.sgst,
-              igst: calc.igst,
-              taxAmount: calc.taxAmount,
-              roundOff: calc.roundOff,
-              finalAmount: calc.finalAmount,
-              challanNumber: payload.challanNumber,
-              vehicleNumber: payload.vehicleNumber,
-              remarks: payload.remarks,
-            }
-          : i
-      ),
+      outwardTransactions: prev.outwardTransactions.map((o) => (o.id === outwardId ? updatedOutward : o)),
+      salesInvoices: prev.salesInvoices.map((i) => (i.id === existingInv.id ? updatedInvoice : i)),
     }));
+    void trackWrite(upsertOutwardAndInvoiceInSupabase(updatedOutward, updatedInvoice));
 
     addToast({ type: 'success', title: 'Outward & Sales Invoice updated' });
     return true;
@@ -1239,7 +1443,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       outwardTransactions: prev.outwardTransactions.filter((o) => o.id !== outwardId),
       salesInvoices: prev.salesInvoices.filter((i) => i.id !== existingInv.id),
     }));
-    deleteRecordFromSupabase('outward_transactions', outwardId);
+    void trackWrite(deleteRecordFromSupabase('outward_transactions', outwardId));
     addToast({ type: 'success', title: 'Outward & Sales Invoice deleted' });
     return true;
   };
@@ -1286,7 +1490,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: new Date().toISOString().slice(0, 10),
     };
     setState((prev) => ({ ...prev, customerPayments: [payment, ...prev.customerPayments] }));
-    upsertCustomerPaymentInSupabase(payment);
+    void trackWrite(upsertCustomerPaymentInSupabase(payment));
     addToast({ type: 'success', title: 'Customer receipt recorded', description: receiptNumber });
     return true;
   };
@@ -1304,7 +1508,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       customerPayments: prev.customerPayments.map((p) => (p.id === id ? merged : p)),
     }));
-    upsertCustomerPaymentInSupabase(merged);
+    void trackWrite(upsertCustomerPaymentInSupabase(merged));
     addToast({ type: 'success', title: 'Customer receipt updated' });
     return true;
   };
@@ -1314,7 +1518,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       customerPayments: prev.customerPayments.filter((p) => p.id !== id),
     }));
-    deleteRecordFromSupabase('customer_payments', id);
+    void trackWrite(deleteRecordFromSupabase('customer_payments', id));
     addToast({ type: 'success', title: 'Customer receipt deleted & balances recalculated' });
   };
 
@@ -1359,7 +1563,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: new Date().toISOString().slice(0, 10),
     };
     setState((prev) => ({ ...prev, supplierPayments: [payment, ...prev.supplierPayments] }));
-    upsertSupplierPaymentInSupabase(payment);
+    void trackWrite(upsertSupplierPaymentInSupabase(payment));
     addToast({ type: 'success', title: 'Supplier payment recorded', description: paymentNumber });
     return true;
   };
@@ -1377,7 +1581,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       supplierPayments: prev.supplierPayments.map((p) => (p.id === id ? merged : p)),
     }));
-    upsertSupplierPaymentInSupabase(merged);
+    void trackWrite(upsertSupplierPaymentInSupabase(merged));
     addToast({ type: 'success', title: 'Supplier payment updated' });
     return true;
   };
@@ -1387,7 +1591,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       supplierPayments: prev.supplierPayments.filter((p) => p.id !== id),
     }));
-    deleteRecordFromSupabase('supplier_payments', id);
+    void trackWrite(deleteRecordFromSupabase('supplier_payments', id));
     addToast({ type: 'success', title: 'Supplier payment deleted & balances recalculated' });
   };
 
@@ -1440,14 +1644,14 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     setState((prev) => ({ ...prev, adjustments: [note, ...prev.adjustments] }));
-    upsertAdjustmentInSupabase(note);
+    void trackWrite(upsertAdjustmentInSupabase(note));
     addToast({ type: 'success', title: `${data.type} recorded`, description: adjustmentNumber });
     return true;
   };
 
   const deleteAdjustment = (id: string) => {
     setState((prev) => ({ ...prev, adjustments: prev.adjustments.filter((a) => a.id !== id) }));
-    deleteRecordFromSupabase('adjustment_notes', id);
+    void trackWrite(deleteRecordFromSupabase('adjustment_notes', id));
     addToast({ type: 'success', title: 'Adjustment note deleted' });
   };
 
@@ -1456,10 +1660,10 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const vehicle: Vehicle = {
       ...data,
       id: generateId('veh'),
-      vehicleCode: `VEH-${String(state.vehicles.length + 1).padStart(3, '0')}`,
+      vehicleCode: nextSimpleCode('VEH', state.vehicles.map((v) => v.vehicleCode), 3),
     };
     setState((prev) => ({ ...prev, vehicles: [...prev.vehicles, vehicle] }));
-    upsertVehicleInSupabase(vehicle);
+    void trackWrite(upsertVehicleInSupabase(vehicle));
     addToast({ type: 'success', title: 'Vehicle added', description: vehicle.vehicleNumber });
     return vehicle;
   };
@@ -1468,7 +1672,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setState((prev) => {
       const updated = prev.vehicles.map((v) => (v.id === id ? { ...v, ...data } : v));
       const target = updated.find((v) => v.id === id);
-      if (target) upsertVehicleInSupabase(target);
+      if (target) void trackWrite(upsertVehicleInSupabase(target));
       return { ...prev, vehicles: updated };
     });
     addToast({ type: 'success', title: 'Vehicle updated' });
@@ -1488,7 +1692,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
     setState((prev) => ({ ...prev, vehicles: prev.vehicles.filter((v) => v.id !== id) }));
-    deleteRecordFromSupabase('vehicles', id);
+    void trackWrite(deleteRecordFromSupabase('vehicles', id));
     addToast({ type: 'success', title: 'Vehicle deleted' });
     return true;
   };
@@ -1500,7 +1704,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       financialYear: getFinancialYear(data.date),
     };
     setState((prev) => ({ ...prev, vehicleExpenses: [exp, ...prev.vehicleExpenses] }));
-    upsertVehicleExpenseInSupabase(exp);
+    void trackWrite(upsertVehicleExpenseInSupabase(exp));
     addToast({ type: 'success', title: 'Vehicle expense recorded' });
   };
 
@@ -1508,7 +1712,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setState((prev) => {
       const updated = prev.vehicleExpenses.map((e) => (e.id === id ? { ...e, ...data } : e));
       const target = updated.find((e) => e.id === id);
-      if (target) upsertVehicleExpenseInSupabase(target);
+      if (target) void trackWrite(upsertVehicleExpenseInSupabase(target));
       return { ...prev, vehicleExpenses: updated };
     });
     addToast({ type: 'success', title: 'Vehicle expense updated' });
@@ -1519,7 +1723,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       vehicleExpenses: prev.vehicleExpenses.filter((e) => e.id !== id),
     }));
-    deleteRecordFromSupabase('vehicle_expenses', id);
+    void trackWrite(deleteRecordFromSupabase('vehicle_expenses', id));
     addToast({ type: 'success', title: 'Vehicle expense deleted' });
   };
 
@@ -1543,9 +1747,14 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const adj: StockAdjustment = {
       ...data,
       id: generateId('sadj'),
-      adjustmentNumber: `STK-${String(state.stockAdjustments.length + 1).padStart(4, '0')}`,
+      adjustmentNumber: nextSimpleCode('STK', state.stockAdjustments.map((s) => s.adjustmentNumber), 4),
     };
+    const itemName =
+      data.itemType === 'RawMaterial'
+        ? state.rawMaterials.find((r) => r.id === data.itemId)?.name || data.itemId
+        : state.products.find((p) => p.id === data.itemId)?.name || data.itemId;
     setState((prev) => ({ ...prev, stockAdjustments: [adj, ...prev.stockAdjustments] }));
+    void trackWrite(upsertStockAdjustmentInSupabase(adj, itemName));
     addToast({ type: 'success', title: 'Stock adjustment recorded' });
     return true;
   };
@@ -1554,7 +1763,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const updateSettings = (data: Partial<BusinessSettings>) => {
     setState((prev) => {
       const updated = { ...prev.settings, ...data };
-      upsertSettingsInSupabase(updated);
+      void trackWrite(upsertSettingsInSupabase(updated));
       return { ...prev, settings: updated };
     });
     addToast({ type: 'success', title: 'Settings saved' });
@@ -1571,18 +1780,21 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         const updatedModes = [...existing, trimmed];
         const updatedSettings = { ...prev.settings, paymentModes: updatedModes };
-        upsertSettingsInSupabase(updatedSettings);
+        void trackWrite(upsertSettingsInSupabase(updatedSettings));
         return { ...prev, settings: updatedSettings };
       });
       addToast({ type: 'success', title: 'Payment mode added', description: trimmed });
     },
-    [addToast]
+    [addToast, trackWrite]
   );
 
   return (
     <ERPContext.Provider
       value={{
         state,
+        syncStatus,
+        lastSyncedAt,
+        refreshFromDatabase,
         toasts,
         addToast,
         dismissToast,

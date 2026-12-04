@@ -313,7 +313,7 @@ CREATE TABLE IF NOT EXISTS vehicle_expenses (
     vehicle_id TEXT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
     date DATE NOT NULL,
     financial_year TEXT NOT NULL,
-    expense_category TEXT NOT NULL CHECK (expense_category IN ('Fuel', 'Maintenance', 'Driver Allowance', 'Toll', 'Insurance', 'RTO', 'Tyre', 'Manage', 'Other')),
+    expense_category TEXT NOT NULL CHECK (expense_category IN ('Fuel', 'Maintenance', 'Repair', 'Driver Allowance', 'Toll', 'Insurance', 'Permit', 'RTO', 'Tyre', 'Manage', 'Other')),
     amount NUMERIC NOT NULL,
     payment_mode TEXT NOT NULL DEFAULT 'Cash',
     vendor_name TEXT DEFAULT '',

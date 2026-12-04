@@ -16,12 +16,60 @@ import {
   SupplierPayment,
   AdjustmentNote,
   VehicleExpense,
+  VehicleExpenseCategory,
   StockAdjustment,
   BusinessSettings,
 } from '../types/erp';
 
+type ErrorReporter = (operation: string, message: string) => void;
+let errorReporter: ErrorReporter | null = null;
+
+export function setSupabaseErrorHandler(handler: ErrorReporter | null) {
+  errorReporter = handler;
+}
+
+function reportError(operation: string, error: unknown) {
+  const msg =
+    error && typeof error === 'object' && 'message' in error
+      ? String((error as { message: string }).message)
+      : String(error || 'Unknown database error');
+  console.error(`[Supabase] ${operation}:`, error);
+  if (errorReporter) {
+    errorReporter(operation, msg);
+  }
+}
+
+export interface RemoteLoadResult {
+  partial: Partial<ERPState>;
+  hasRemoteBusinessData: boolean;
+}
+
+// Map DB vehicle expense category + vendor tag back to app category
+function mapExpenseCategoryFromDb(dbCat: string, vendorTag?: string): VehicleExpenseCategory {
+  if (vendorTag === 'CAT:Repair') return 'Repair';
+  if (vendorTag === 'CAT:Permit') return 'Permit';
+  if (
+    dbCat === 'Fuel' ||
+    dbCat === 'Maintenance' ||
+    dbCat === 'Repair' ||
+    dbCat === 'Insurance' ||
+    dbCat === 'Permit' ||
+    dbCat === 'Manage' ||
+    dbCat === 'Other'
+  ) {
+    return dbCat;
+  }
+  return 'Other';
+}
+
+function mapExpenseCategoryToDb(cat: VehicleExpenseCategory): { dbCategory: string; vendorTag: string } {
+  if (cat === 'Repair') return { dbCategory: 'Maintenance', vendorTag: 'CAT:Repair' };
+  if (cat === 'Permit') return { dbCategory: 'RTO', vendorTag: 'CAT:Permit' };
+  return { dbCategory: cat, vendorTag: '' };
+}
+
 // Load full state from Supabase
-export async function loadERPStateFromSupabase(): Promise<Partial<ERPState> | null> {
+export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | null> {
   if (!isSupabaseConfigured) return null;
 
   try {
@@ -63,37 +111,29 @@ export async function loadERPStateFromSupabase(): Promise<Partial<ERPState> | nu
       supabase.from('business_settings').select('*').limit(1),
     ]);
 
-    const parties: Party[] = (partiesRes.data || []).map((p: any) => ({
-      id: p.id,
-      partyCode: p.party_code,
-      partyName: p.name,
-      contactPerson: p.contact_person || '',
-      mobile: p.mobile,
-      alternateMobile: p.alternate_mobile || '',
-      email: p.email || '',
-      gstNumber: p.gstin || '',
-      type: p.party_type === 'CUSTOMER' ? 'Customer' : p.party_type === 'SUPPLIER' ? 'Supplier' : 'Both',
-      companyId: p.company_id || null,
-      city: p.city || '',
-      state: p.state || 'Gujarat',
-      pinCode: p.pin_code || '',
-      remarks: p.remarks || '',
-      status: 'Active',
-      createdAt: p.created_at?.slice(0, 10) || new Date().toISOString().slice(0, 10),
-    }));
+    const firstErr =
+      companiesRes.error ||
+      partiesRes.error ||
+      addressesRes.error ||
+      rawMaterialsRes.error ||
+      productsRes.error ||
+      vehiclesRes.error ||
+      inwardRes.error ||
+      billsRes.error ||
+      productionRes.error ||
+      outwardRes.error ||
+      invoicesRes.error ||
+      customerPaymentsRes.error ||
+      supplierPaymentsRes.error ||
+      adjustmentsRes.error ||
+      vehicleExpensesRes.error ||
+      stockAdjustmentsRes.error ||
+      settingsRes.error;
 
-    const partyAddresses: PartyAddress[] = (addressesRes.data || []).map((a: any) => ({
-      id: a.id,
-      partyId: a.party_id,
-      addressName: a.label || 'Main Office / Site',
-      fullAddress: a.address_line,
-      city: a.city || '',
-      state: a.state || 'Gujarat',
-      pinCode: a.pin_code || '',
-      contactPerson: '',
-      contactNumber: '',
-      isDefault: Boolean(a.is_default),
-    }));
+    if (firstErr) {
+      reportError('Load database state', firstErr);
+      return null;
+    }
 
     const companies: Company[] = (companiesRes.data || []).map((c: any) => ({
       id: c.id,
@@ -111,6 +151,43 @@ export async function loadERPStateFromSupabase(): Promise<Partial<ERPState> | nu
       createdAt: c.created_at?.slice(0, 10) || new Date().toISOString().slice(0, 10),
     }));
 
+    const parties: Party[] = (partiesRes.data || []).map((p: any) => ({
+      id: p.id,
+      partyCode: p.party_code,
+      partyName: p.name,
+      contactPerson: p.contact_person || '',
+      mobile: p.mobile || '',
+      alternateMobile: p.alternate_mobile || '',
+      email: p.email || '',
+      gstNumber: p.gstin || '',
+      type: p.party_type === 'CUSTOMER' ? 'Customer' : p.party_type === 'SUPPLIER' ? 'Supplier' : 'Both',
+      companyId: p.company_id || null,
+      city: p.city || '',
+      state: p.state || 'Gujarat',
+      pinCode: p.pin_code || '',
+      remarks: p.remarks || '',
+      status: 'Active',
+      createdAt: p.created_at?.slice(0, 10) || new Date().toISOString().slice(0, 10),
+    }));
+
+    const partyById = new Map(parties.map((p) => [p.id, p]));
+
+    const partyAddresses: PartyAddress[] = (addressesRes.data || []).map((a: any) => {
+      const linkedParty = partyById.get(a.party_id);
+      return {
+        id: a.id,
+        partyId: a.party_id,
+        addressName: a.label || 'Main Office / Site',
+        fullAddress: a.address_line,
+        city: a.city || '',
+        state: a.state || 'Gujarat',
+        pinCode: a.pin_code || '',
+        contactPerson: linkedParty?.contactPerson || '',
+        contactNumber: linkedParty?.mobile || '',
+        isDefault: Boolean(a.is_default),
+      };
+    });
+
     const rawMaterials: RawMaterial[] = (rawMaterialsRes.data || []).map((r: any) => ({
       id: r.id,
       code: r.code,
@@ -119,7 +196,7 @@ export async function loadERPStateFromSupabase(): Promise<Partial<ERPState> | nu
       preferredUnit: r.default_unit || 'TON',
       openingStockKg: Number(r.opening_stock_kg) || 0,
       minStockKg: Number(r.min_stock_kg) || 0,
-      defaultRatePerTon: Number(r.standard_rate_per_kg) * 1000 || 0,
+      defaultRatePerTon: Math.round((Number(r.standard_rate_per_kg) || 0) * 1000 * 100) / 100,
       status: r.is_active ? 'Active' : 'Inactive',
       description: r.remarks || '',
     }));
@@ -151,389 +228,516 @@ export async function loadERPStateFromSupabase(): Promise<Partial<ERPState> | nu
       status: v.is_active ? 'Active' : 'Inactive',
     }));
 
-    const inwardTransactions: InwardTransaction[] = (inwardRes.data || []).map((i: any) => ({
-      id: i.id,
-      inwardNumber: i.inward_number,
-      purchaseBillId: '',
-      date: i.date,
-      financialYear: i.financial_year,
-      partyId: i.party_id,
-      companyId: null,
-      rawMaterialId: i.raw_material_id,
-      quantity: Number(i.quantity),
-      unit: i.unit,
-      normalizedKg: Number(i.normalized_kg),
-      purchaseRate: Number(i.purchase_rate),
-      rateUnit: i.rate_unit,
-      subtotal: Number(i.gross_amount),
-      discount: Number(i.discount),
-      freightCharges: Number(i.freight_charges),
-      taxPercent: Number(i.tax_percent),
-      taxAmount: Number(i.cgst) + Number(i.sgst) + Number(i.igst),
-      finalAmount: Number(i.total_amount),
-      paymentDueDate: i.date,
-      vehicleType: i.vehicle_type,
-      vehicleId: i.vehicle_id || null,
-      vehicleNumber: i.vehicle_number || '',
-      driverName: i.driver_name || '',
-      challanNumber: i.challan_number || '',
-      factoryDeliveryAddress: i.factory_delivery_address || '',
-      deliveryPerson: i.delivery_person || '',
-      remarks: i.remarks || '',
-      createdAt: i.created_at?.slice(0, 10) || i.date,
-    }));
+    // Build maps to cross-link inwardTransactions <-> purchaseBills cleanly
+    const billsRaw = billsRes.data || [];
+    const billByInwardId = new Map<string, any>(billsRaw.map((b: any) => [b.inward_id, b]));
+    const inwardRaw = inwardRes.data || [];
+    const inwardById = new Map<string, any>(inwardRaw.map((i: any) => [i.id, i]));
 
-    const purchaseBills: PurchaseBill[] = (billsRes.data || []).map((b: any) => ({
-      id: b.id,
-      purchaseNumber: b.bill_number,
-      inwardTransactionId: b.inward_id,
-      date: b.date,
-      dueDate: b.due_date,
-      financialYear: b.financial_year,
-      partyId: b.party_id,
-      companyId: null,
-      rawMaterialId: '',
-      quantity: 0,
-      unit: 'TON',
-      normalizedKg: 0,
-      rate: 0,
-      rateUnit: 'Per TON',
-      subtotal: Number(b.gross_amount),
-      discount: Number(b.discount),
-      freightCharges: Number(b.freight_charges),
-      taxableAmount: Number(b.taxable_amount),
-      taxPercent: Number(b.tax_percent),
-      gstMode: b.gst_mode === 'IGST' ? 'IGST' : b.gst_mode === 'NONE' ? 'NONE' : 'CGST_SGST',
-      cgst: Number(b.cgst),
-      sgst: Number(b.sgst),
-      igst: Number(b.igst),
-      taxAmount: Number(b.cgst) + Number(b.sgst) + Number(b.igst),
-      roundOff: 0,
-      finalAmount: Number(b.total_amount),
-      challanNumber: '',
-      vehicleNumber: '',
-      remarks: '',
-    }));
+    const inwardTransactions: InwardTransaction[] = inwardRaw
+      .map((i: any) => {
+        const linkedBill = billByInwardId.get(i.id);
+        const linkedParty = partyById.get(i.party_id);
+        return {
+          id: i.id,
+          inwardNumber: i.inward_number,
+          purchaseBillId: linkedBill?.id || '',
+          date: i.date,
+          financialYear: i.financial_year,
+          partyId: i.party_id,
+          companyId: linkedParty?.companyId || null,
+          rawMaterialId: i.raw_material_id,
+          quantity: Number(i.quantity),
+          unit: i.unit,
+          normalizedKg: Number(i.normalized_kg),
+          purchaseRate: Number(i.purchase_rate),
+          rateUnit: i.rate_unit,
+          subtotal: Number(i.gross_amount),
+          discount: Number(i.discount),
+          freightCharges: Number(i.freight_charges),
+          taxPercent: Number(i.tax_percent),
+          taxAmount: Number(i.cgst) + Number(i.sgst) + Number(i.igst),
+          finalAmount: Number(i.total_amount),
+          paymentDueDate: linkedBill?.due_date || i.date,
+          vehicleType: i.vehicle_type,
+          vehicleId: i.vehicle_id || null,
+          vehicleNumber: i.vehicle_number || '',
+          driverName: i.driver_name || '',
+          challanNumber: i.challan_number || '',
+          factoryDeliveryAddress: i.factory_delivery_address || '',
+          deliveryPerson: i.delivery_person || '',
+          remarks: i.remarks || '',
+          createdAt: i.created_at?.slice(0, 10) || i.date,
+        };
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
 
-    const productionTransactions: ProductionTransaction[] = (productionRes.data || []).map((p: any) => ({
-      id: p.id,
-      productionNumber: p.batch_number,
-      batchNumber: p.batch_number,
-      date: p.date,
-      financialYear: p.financial_year,
-      rawMaterialId: p.raw_material_id || '',
-      rawMaterialConsumed: Number(p.raw_material_consumed) || 0,
-      consumptionUnit: p.consumption_unit || 'TON',
-      normalizedConsumedKg: Number(p.normalized_consumed_kg) || 0,
-      productId: p.product_id,
-      totalManufactured: Number(p.total_manufactured),
-      netGoodBricks: Number(p.net_good_bricks),
-      damagedRejected: Number(p.damaged_rejected),
-      remarks: p.remarks || '',
-      createdAt: p.created_at?.slice(0, 10) || p.date,
-    }));
+    const purchaseBills: PurchaseBill[] = billsRaw
+      .map((b: any) => {
+        const linkedInward = inwardById.get(b.inward_id);
+        const linkedParty = partyById.get(b.party_id);
+        return {
+          id: b.id,
+          purchaseNumber: b.bill_number,
+          inwardTransactionId: b.inward_id,
+          date: b.date,
+          dueDate: b.due_date,
+          financialYear: b.financial_year,
+          partyId: b.party_id,
+          companyId: linkedParty?.companyId || null,
+          rawMaterialId: linkedInward?.raw_material_id || '',
+          quantity: Number(linkedInward?.quantity) || 0,
+          unit: linkedInward?.unit || 'TON',
+          normalizedKg: Number(linkedInward?.normalized_kg) || 0,
+          rate: Number(linkedInward?.purchase_rate) || 0,
+          rateUnit: linkedInward?.rate_unit || 'Per TON',
+          subtotal: Number(b.gross_amount),
+          discount: Number(b.discount),
+          freightCharges: Number(b.freight_charges),
+          taxableAmount: Number(b.taxable_amount),
+          taxPercent: Number(b.tax_percent),
+          gstMode: (b.gst_mode === 'IGST' ? 'IGST' : b.gst_mode === 'NONE' ? 'NONE' : 'CGST_SGST') as
+            | 'CGST_SGST'
+            | 'IGST'
+            | 'NONE',
+          cgst: Number(b.cgst),
+          sgst: Number(b.sgst),
+          igst: Number(b.igst),
+          taxAmount: Number(b.cgst) + Number(b.sgst) + Number(b.igst),
+          roundOff: 0,
+          finalAmount: Number(b.total_amount),
+          challanNumber: linkedInward?.challan_number || '',
+          vehicleNumber: linkedInward?.vehicle_number || '',
+          remarks: linkedInward?.remarks || '',
+        };
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
 
-    const outwardTransactions: OutwardTransaction[] = (outwardRes.data || []).map((o: any) => ({
-      id: o.id,
-      outwardNumber: o.dispatch_number,
-      salesInvoiceId: '',
-      date: o.date,
-      financialYear: o.financial_year,
-      partyId: o.party_id,
-      deliveryAddressId: o.delivery_address_id || null,
-      companyId: null,
-      productId: o.product_id,
-      quantity: Number(o.quantity),
-      unit: o.unit || 'PCS',
-      sellingRate: Number(o.selling_rate),
-      rateUnit: o.rate_unit || 'Per Brick',
-      subtotal: Number(o.gross_amount),
-      discount: Number(o.discount),
-      additionalCharges: Number(o.additional_charges), // Loading Cost
-      taxPercent: Number(o.tax_percent),
-      taxAmount: Number(o.cgst) + Number(o.sgst) + Number(o.igst),
-      finalAmount: Number(o.total_amount),
-      paymentDueDate: o.date,
-      vehicleType: o.vehicle_type,
-      vehicleId: o.vehicle_id || null,
-      vehicleNumber: o.vehicle_number || '',
-      driverName: o.driver_name || '',
-      challanNumber: o.challan_number || '',
-      deliveryPerson: o.delivery_person || '',
-      remarks: o.remarks || '',
-      createdAt: o.created_at?.slice(0, 10) || o.date,
-    }));
+    const productionTransactions: ProductionTransaction[] = (productionRes.data || [])
+      .map((p: any) => ({
+        id: p.id,
+        productionNumber: p.batch_number,
+        batchNumber: p.batch_number,
+        date: p.date,
+        financialYear: p.financial_year,
+        rawMaterialId: p.raw_material_id || '',
+        rawMaterialConsumed: Number(p.raw_material_consumed) || 0,
+        consumptionUnit: p.consumption_unit || 'TON',
+        normalizedConsumedKg: Number(p.normalized_consumed_kg) || 0,
+        productId: p.product_id,
+        totalManufactured: Number(p.total_manufactured),
+        netGoodBricks: Number(p.net_good_bricks),
+        damagedRejected: Number(p.damaged_rejected),
+        remarks: p.remarks || '',
+        createdAt: p.created_at?.slice(0, 10) || p.date,
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date));
 
-    const salesInvoices: SalesInvoice[] = (invoicesRes.data || []).map((inv: any) => ({
-      id: inv.id,
-      invoiceNumber: inv.invoice_number,
-      outwardTransactionId: inv.outward_id,
-      date: inv.date,
-      dueDate: inv.due_date,
-      financialYear: inv.financial_year,
-      partyId: inv.party_id,
-      deliveryAddressId: inv.delivery_address_id || null,
-      companyId: null,
-      productId: '',
-      quantity: 0,
-      unit: 'PCS',
-      rate: 0,
-      rateUnit: 'Per Brick',
-      subtotal: Number(inv.gross_amount),
-      discount: Number(inv.discount),
-      additionalCharges: Number(inv.additional_charges),
-      taxableAmount: Number(inv.taxable_amount),
-      taxPercent: Number(inv.tax_percent),
-      gstMode: inv.gst_mode === 'IGST' ? 'IGST' : inv.gst_mode === 'NONE' ? 'NONE' : 'CGST_SGST',
-      cgst: Number(inv.cgst),
-      sgst: Number(inv.sgst),
-      igst: Number(inv.igst),
-      taxAmount: Number(inv.cgst) + Number(inv.sgst) + Number(inv.igst),
-      roundOff: 0,
-      finalAmount: Number(inv.total_amount),
-      challanNumber: '',
-      vehicleNumber: '',
-      remarks: '',
-    }));
+    // Build maps to cross-link outwardTransactions <-> salesInvoices cleanly
+    const invoicesRaw = invoicesRes.data || [];
+    const invoiceByOutwardId = new Map<string, any>(invoicesRaw.map((inv: any) => [inv.outward_id, inv]));
+    const outwardRaw = outwardRes.data || [];
+    const outwardById = new Map<string, any>(outwardRaw.map((o: any) => [o.id, o]));
 
-    const customerPayments: CustomerPayment[] = (customerPaymentsRes.data || []).map((cp: any) => ({
-      id: cp.id,
-      receiptNumber: cp.receipt_number,
-      date: cp.date,
-      financialYear: cp.financial_year,
-      partyId: cp.party_id,
-      amount: Number(cp.amount),
-      paymentMode: cp.payment_mode,
-      referenceNumber: cp.reference_number || '',
-      isAdvance: false,
-      allocations: cp.allocations || [],
-      remarks: cp.notes || '',
-      createdAt: cp.created_at?.slice(0, 10) || cp.date,
-    }));
+    const outwardTransactions: OutwardTransaction[] = outwardRaw
+      .map((o: any) => {
+        const linkedInv = invoiceByOutwardId.get(o.id);
+        const linkedParty = partyById.get(o.party_id);
+        return {
+          id: o.id,
+          outwardNumber: o.dispatch_number,
+          salesInvoiceId: linkedInv?.id || '',
+          date: o.date,
+          financialYear: o.financial_year,
+          partyId: o.party_id,
+          deliveryAddressId: o.delivery_address_id || null,
+          companyId: linkedParty?.companyId || null,
+          productId: o.product_id,
+          quantity: Number(o.quantity),
+          unit: o.unit || 'PCS',
+          sellingRate: Number(o.selling_rate),
+          rateUnit: o.rate_unit || 'Per Brick',
+          subtotal: Number(o.gross_amount),
+          discount: Number(o.discount),
+          additionalCharges: Number(o.additional_charges),
+          taxPercent: Number(o.tax_percent),
+          taxAmount: Number(o.cgst) + Number(o.sgst) + Number(o.igst),
+          finalAmount: Number(o.total_amount),
+          paymentDueDate: linkedInv?.due_date || o.date,
+          vehicleType: o.vehicle_type,
+          vehicleId: o.vehicle_id || null,
+          vehicleNumber: o.vehicle_number || '',
+          driverName: o.driver_name || '',
+          challanNumber: o.challan_number || '',
+          deliveryPerson: o.delivery_person || '',
+          remarks: o.remarks || '',
+          createdAt: o.created_at?.slice(0, 10) || o.date,
+        };
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
 
-    const supplierPayments: SupplierPayment[] = (supplierPaymentsRes.data || []).map((sp: any) => ({
-      id: sp.id,
-      paymentNumber: sp.payment_number,
-      date: sp.date,
-      financialYear: sp.financial_year,
-      partyId: sp.party_id,
-      amount: Number(sp.amount),
-      paymentMode: sp.payment_mode,
-      referenceNumber: sp.reference_number || '',
-      isAdvance: false,
-      allocations: sp.allocations || [],
-      remarks: sp.notes || '',
-      createdAt: sp.created_at?.slice(0, 10) || sp.date,
-    }));
+    const salesInvoices: SalesInvoice[] = invoicesRaw
+      .map((inv: any) => {
+        const linkedOut = outwardById.get(inv.outward_id);
+        const linkedParty = partyById.get(inv.party_id);
+        return {
+          id: inv.id,
+          invoiceNumber: inv.invoice_number,
+          outwardTransactionId: inv.outward_id,
+          date: inv.date,
+          dueDate: inv.due_date,
+          financialYear: inv.financial_year,
+          partyId: inv.party_id,
+          deliveryAddressId: inv.delivery_address_id || null,
+          companyId: linkedParty?.companyId || null,
+          productId: linkedOut?.product_id || '',
+          quantity: Number(linkedOut?.quantity) || 0,
+          unit: linkedOut?.unit || 'PCS',
+          rate: Number(linkedOut?.selling_rate) || 0,
+          rateUnit: linkedOut?.rate_unit || 'Per Brick',
+          subtotal: Number(inv.gross_amount),
+          discount: Number(inv.discount),
+          additionalCharges: Number(inv.additional_charges),
+          taxableAmount: Number(inv.taxable_amount),
+          taxPercent: Number(inv.tax_percent),
+          gstMode: (inv.gst_mode === 'IGST' ? 'IGST' : inv.gst_mode === 'NONE' ? 'NONE' : 'CGST_SGST') as
+            | 'CGST_SGST'
+            | 'IGST'
+            | 'NONE',
+          cgst: Number(inv.cgst),
+          sgst: Number(inv.sgst),
+          igst: Number(inv.igst),
+          taxAmount: Number(inv.cgst) + Number(inv.sgst) + Number(inv.igst),
+          roundOff: 0,
+          finalAmount: Number(inv.total_amount),
+          challanNumber: linkedOut?.challan_number || '',
+          vehicleNumber: linkedOut?.vehicle_number || '',
+          remarks: linkedOut?.remarks || '',
+        };
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
 
-    const adjustments: AdjustmentNote[] = (adjustmentsRes.data || []).map((adj: any) => ({
-      id: adj.id,
-      adjustmentNumber: adj.adjustment_number,
-      date: adj.date,
-      financialYear: adj.financial_year,
-      partyId: adj.party_id,
-      type: adj.adjustment_type === 'Debit Note' ? 'Debit Note' : 'Credit Note',
-      referenceType: 'General',
-      referenceId: null,
-      amount: Number(adj.amount),
-      reason: adj.reason,
-      createdAt: adj.created_at?.slice(0, 10) || adj.date,
-    }));
+    const customerPayments: CustomerPayment[] = (customerPaymentsRes.data || [])
+      .map((cp: any) => {
+        const allocs = Array.isArray(cp.allocations) ? cp.allocations : [];
+        return {
+          id: cp.id,
+          receiptNumber: cp.receipt_number,
+          date: cp.date,
+          financialYear: cp.financial_year,
+          partyId: cp.party_id,
+          amount: Number(cp.amount),
+          paymentMode: cp.payment_mode,
+          referenceNumber: cp.reference_number || '',
+          isAdvance: allocs.length === 0,
+          allocations: allocs,
+          remarks: cp.notes || '',
+          createdAt: cp.created_at?.slice(0, 10) || cp.date,
+        };
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
 
-    const vehicleExpenses: VehicleExpense[] = (vehicleExpensesRes.data || []).map((ve: any) => ({
-      id: ve.id,
-      vehicleId: ve.vehicle_id,
-      date: ve.date,
-      financialYear: ve.financial_year,
-      category: ve.expense_category,
-      description: ve.remarks || ve.expense_category,
-      amount: Number(ve.amount),
-      remarks: ve.remarks || '',
-    }));
+    const supplierPayments: SupplierPayment[] = (supplierPaymentsRes.data || [])
+      .map((sp: any) => {
+        const allocs = Array.isArray(sp.allocations) ? sp.allocations : [];
+        return {
+          id: sp.id,
+          paymentNumber: sp.payment_number,
+          date: sp.date,
+          financialYear: sp.financial_year,
+          partyId: sp.party_id,
+          amount: Number(sp.amount),
+          paymentMode: sp.payment_mode,
+          referenceNumber: sp.reference_number || '',
+          isAdvance: allocs.length === 0,
+          allocations: allocs,
+          remarks: sp.notes || '',
+          createdAt: sp.created_at?.slice(0, 10) || sp.date,
+        };
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
 
-    const stockAdjustments: StockAdjustment[] = (stockAdjustmentsRes.data || []).map((sa: any) => ({
-      id: sa.id,
-      adjustmentNumber: sa.adjustment_number,
-      date: sa.date,
-      itemType: sa.item_type,
-      itemId: sa.item_id,
-      direction: sa.direction === 'Add' ? 'Add' : 'Deduct',
-      quantityNormalized: Number(sa.quantity_normalized),
-      displayQty: Number(sa.quantity),
-      displayUnit: sa.unit,
-      remarks: sa.reason || '',
-    }));
+    const adjustments: AdjustmentNote[] = (adjustmentsRes.data || [])
+      .map((adj: any) => ({
+        id: adj.id,
+        adjustmentNumber: adj.adjustment_number,
+        date: adj.date,
+        financialYear: adj.financial_year,
+        partyId: adj.party_id,
+        type: (adj.adjustment_type === 'Debit Note' ? 'Debit Note' : 'Credit Note') as
+          | 'Credit Note'
+          | 'Debit Note',
+        referenceType: 'General' as const,
+        referenceId: null,
+        amount: Number(adj.amount),
+        reason: adj.reason,
+        createdAt: adj.created_at?.slice(0, 10) || adj.date,
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date));
 
-    let settings: any = undefined;
+    const vehicleExpenses: VehicleExpense[] = (vehicleExpensesRes.data || [])
+      .map((ve: any) => ({
+        id: ve.id,
+        vehicleId: ve.vehicle_id,
+        date: ve.date,
+        financialYear: ve.financial_year,
+        category: mapExpenseCategoryFromDb(ve.expense_category, ve.vendor_name),
+        description: ve.remarks || ve.expense_category,
+        amount: Number(ve.amount),
+        remarks: ve.remarks || '',
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+
+    const stockAdjustments: StockAdjustment[] = (stockAdjustmentsRes.data || [])
+      .map((sa: any) => ({
+        id: sa.id,
+        adjustmentNumber: sa.adjustment_number,
+        date: sa.date,
+        itemType: sa.item_type,
+        itemId: sa.item_id,
+        direction: (sa.direction === 'Add' ? 'Add' : 'Deduct') as 'Add' | 'Deduct',
+        quantityNormalized: Number(sa.quantity_normalized),
+        displayQty: Number(sa.quantity),
+        displayUnit: sa.unit,
+        remarks: sa.reason || '',
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+
+    let settingsPatch: Partial<BusinessSettings> | undefined;
     if (settingsRes.data && settingsRes.data[0]) {
       const s = settingsRes.data[0];
-      settings = {
-        businessName: s.company_name || 'V R and Sons',
+      settingsPatch = {
+        businessName: s.company_name || 'Ankur Brick Works',
         financialYear: s.financial_year || 'FY 2026-27',
-        gstin: s.gstin || '',
-        factoryAddress: s.address || '',
-        phone: s.phone || '',
-        email: s.email || '',
-        bankName: s.bank_name || '',
-        accountNumber: s.bank_account_no || '',
-        ifscCode: s.bank_ifsc || '',
-        paymentModes: s.payment_modes || ['Bank Transfer', 'Cash', 'UPI', 'Cheque', 'Aangadiyu', 'Other'],
+        invoicePrefix: s.invoice_prefix || 'INV',
+        purchasePrefix: s.purchase_prefix || 'BILL',
+        partyPrefix: s.party_prefix || 'PRT',
+        gstin: s.gstin ?? '',
+        factoryAddress: s.address || 'Plot 42, GIDC Dahej, Bharuch, Gujarat - 392130',
+        phone: s.phone ?? '',
+        email: s.email ?? '',
+        bankName: s.bank_name ?? '',
+        accountNumber: s.bank_account_no ?? '',
+        ifscCode: s.bank_ifsc ?? '',
+        ...(Array.isArray(s.product_units) ? { productUnits: s.product_units } : {}),
+        ...(Array.isArray(s.payment_modes) ? { paymentModes: s.payment_modes } : {}),
       };
     }
 
+    const hasRemoteBusinessData =
+      companies.length +
+        parties.length +
+        partyAddresses.length +
+        rawMaterials.length +
+        products.length +
+        vehicles.length +
+        inwardTransactions.length +
+        purchaseBills.length +
+        productionTransactions.length +
+        outwardTransactions.length +
+        salesInvoices.length +
+        customerPayments.length +
+        supplierPayments.length +
+        adjustments.length +
+        vehicleExpenses.length +
+        stockAdjustments.length >
+      0;
+
     return {
-      companies,
-      parties,
-      partyAddresses,
-      rawMaterials,
-      products,
-      vehicles,
-      inwardTransactions,
-      purchaseBills,
-      productionTransactions,
-      outwardTransactions,
-      salesInvoices,
-      customerPayments,
-      supplierPayments,
-      adjustments,
-      vehicleExpenses,
-      stockAdjustments,
-      ...(settings ? { settings: settings as any } : {}),
+      hasRemoteBusinessData,
+      partial: {
+        companies,
+        parties,
+        partyAddresses,
+        rawMaterials,
+        products,
+        vehicles,
+        inwardTransactions,
+        purchaseBills,
+        productionTransactions,
+        outwardTransactions,
+        salesInvoices,
+        customerPayments,
+        supplierPayments,
+        adjustments,
+        vehicleExpenses,
+        stockAdjustments,
+        ...(settingsPatch ? { settings: settingsPatch as BusinessSettings } : {}),
+      },
     };
   } catch (error) {
-    console.error('Failed to load state from Supabase:', error);
+    reportError('Load database state', error);
     return null;
   }
 }
 
 // --------------------------------------------------------------------------
-// UPSERT / SAVE HELPERS
+// UPSERT / SAVE HELPERS WITH EXPLICIT ERROR CHECKING
 // --------------------------------------------------------------------------
 
-export async function upsertCompanyInSupabase(company: Company) {
-  if (!isSupabaseConfigured) return;
+export async function upsertCompanyInSupabase(company: Company): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
   try {
-    await supabase.from('companies').upsert({
+    const { error } = await supabase.from('companies').upsert({
       id: company.id,
       company_code: company.companyCode,
       name: company.name,
       gstin: company.gstin || '',
       pan: (company as any).pan || '',
       address: company.address || '',
-      city: company.city,
-      state: company.state,
+      city: company.city || '',
+      state: company.state || 'Gujarat',
       pin_code: company.pinCode || '',
       phone: company.phone || '',
       email: company.email || '',
     });
+    if (error) {
+      reportError('Save company', error);
+      return false;
+    }
+    return true;
   } catch (e) {
-    console.error('upsertCompanyInSupabase error:', e);
+    reportError('Save company', e);
+    return false;
   }
 }
 
-export async function upsertPartyInSupabase(party: Party) {
-  if (!isSupabaseConfigured) return;
+export async function upsertPartyInSupabase(party: Party): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
   try {
-    await supabase.from('parties').upsert({
+    const { error } = await supabase.from('parties').upsert({
       id: party.id,
       party_code: party.partyCode,
       name: party.partyName,
-      contact_person: party.contactPerson,
-      mobile: party.mobile,
+      contact_person: party.contactPerson || '',
+      mobile: party.mobile || '',
       alternate_mobile: party.alternateMobile || '',
       email: party.email || '',
       gstin: party.gstNumber || '',
       party_type: party.type === 'Customer' ? 'CUSTOMER' : party.type === 'Supplier' ? 'SUPPLIER' : 'BOTH',
       company_id: party.companyId || null,
-      city: party.city,
-      state: party.state,
-      pin_code: party.pinCode,
+      city: party.city || '',
+      state: party.state || 'Gujarat',
+      pin_code: party.pinCode || '',
       remarks: party.remarks || '',
     });
+    if (error) {
+      reportError('Save party', error);
+      return false;
+    }
+    return true;
   } catch (e) {
-    console.error('upsertPartyInSupabase error:', e);
+    reportError('Save party', e);
+    return false;
   }
 }
 
-export async function upsertPartyAddressInSupabase(addr: PartyAddress) {
-  if (!isSupabaseConfigured) return;
+export async function upsertPartyAddressInSupabase(addr: PartyAddress): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
   try {
-    await supabase.from('party_addresses').upsert({
+    const { error } = await supabase.from('party_addresses').upsert({
       id: addr.id,
       party_id: addr.partyId,
-      label: addr.addressName,
+      label: addr.addressName || 'Site / Office',
       address_line: addr.fullAddress,
-      city: addr.city,
-      state: addr.state,
-      pin_code: addr.pinCode,
-      is_default: addr.isDefault,
+      city: addr.city || '',
+      state: addr.state || 'Gujarat',
+      pin_code: addr.pinCode || '',
+      is_default: Boolean(addr.isDefault),
     });
+    if (error) {
+      reportError('Save address', error);
+      return false;
+    }
+    return true;
   } catch (e) {
-    console.error('upsertPartyAddressInSupabase error:', e);
+    reportError('Save address', e);
+    return false;
   }
 }
 
-export async function upsertRawMaterialInSupabase(rm: RawMaterial) {
-  if (!isSupabaseConfigured) return;
+export async function upsertRawMaterialInSupabase(rm: RawMaterial): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
   try {
-    await supabase.from('raw_materials').upsert({
+    const { error } = await supabase.from('raw_materials').upsert({
       id: rm.id,
       code: rm.code,
       name: rm.name,
-      category: rm.category,
-      default_unit: rm.preferredUnit,
-      opening_stock_kg: rm.openingStockKg,
-      min_stock_kg: rm.minStockKg,
-      standard_rate_per_kg: rm.defaultRatePerTon / 1000,
+      category: rm.category || 'Flyash',
+      default_unit: rm.preferredUnit || 'TON',
+      opening_stock_kg: rm.openingStockKg || 0,
+      min_stock_kg: rm.minStockKg || 0,
+      standard_rate_per_kg: (rm.defaultRatePerTon || 0) / 1000,
       is_active: rm.status === 'Active',
       remarks: rm.description || '',
     });
+    if (error) {
+      reportError('Save raw material', error);
+      return false;
+    }
+    return true;
   } catch (e) {
-    console.error('upsertRawMaterialInSupabase error:', e);
+    reportError('Save raw material', e);
+    return false;
   }
 }
 
-export async function upsertProductInSupabase(product: Product) {
-  if (!isSupabaseConfigured) return;
+export async function upsertProductInSupabase(product: Product): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
   try {
-    await supabase.from('products').upsert({
+    const { error } = await supabase.from('products').upsert({
       id: product.id,
       code: product.code,
       name: product.name,
-      default_unit: product.unit,
-      opening_stock: product.openingStock,
-      min_stock: product.minStock,
-      standard_sales_rate: product.defaultSellingRate,
+      default_unit: product.unit || 'PCS',
+      opening_stock: product.openingStock || 0,
+      min_stock: product.minStock || 0,
+      standard_sales_rate: product.defaultSellingRate || 0,
       is_active: product.status === 'Active',
       remarks: product.description || '',
     });
+    if (error) {
+      reportError('Save product', error);
+      return false;
+    }
+    return true;
   } catch (e) {
-    console.error('upsertProductInSupabase error:', e);
+    reportError('Save product', e);
+    return false;
   }
 }
 
-export async function upsertVehicleInSupabase(v: Vehicle) {
-  if (!isSupabaseConfigured) return;
+export async function upsertVehicleInSupabase(v: Vehicle): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
   try {
-    await supabase.from('vehicles').upsert({
+    const { error } = await supabase.from('vehicles').upsert({
       id: v.id,
       vehicle_code: v.vehicleCode,
       vehicle_number: v.vehicleNumber,
       vehicle_type: v.type === 'Own' ? 'OWN' : 'MARKET',
       capacity_tons: 0,
-      owner_name: v.owner,
+      owner_name: v.owner || '',
       is_active: v.status === 'Active',
       remarks: v.remarks || '',
     });
+    if (error) {
+      reportError('Save vehicle', error);
+      return false;
+    }
+    return true;
   } catch (e) {
-    console.error('upsertVehicleInSupabase error:', e);
+    reportError('Save vehicle', e);
+    return false;
   }
 }
 
-export async function upsertInwardAndBillInSupabase(inward: InwardTransaction, bill: PurchaseBill) {
-  if (!isSupabaseConfigured) return;
+export async function upsertInwardAndBillInSupabase(
+  inward: InwardTransaction,
+  bill: PurchaseBill
+): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
   try {
-    await supabase.from('inward_transactions').upsert({
+    const { error: inwErr } = await supabase.from('inward_transactions').upsert({
       id: inward.id,
       inward_number: inward.inwardNumber,
       date: inward.date,
@@ -555,17 +759,22 @@ export async function upsertInwardAndBillInSupabase(inward: InwardTransaction, b
       sgst: bill.sgst,
       igst: bill.igst,
       total_amount: inward.finalAmount,
-      challan_number: inward.challanNumber,
+      challan_number: inward.challanNumber || '',
       vehicle_type: inward.vehicleType,
-      vehicle_id: inward.vehicleId,
-      vehicle_number: inward.vehicleNumber,
-      driver_name: inward.driverName,
-      factory_delivery_address: inward.factoryDeliveryAddress,
-      delivery_person: inward.deliveryPerson,
+      vehicle_id: inward.vehicleId || null,
+      vehicle_number: inward.vehicleNumber || '',
+      driver_name: inward.driverName || '',
+      factory_delivery_address: inward.factoryDeliveryAddress || '',
+      delivery_person: inward.deliveryPerson || '',
       remarks: inward.remarks || '',
     });
 
-    await supabase.from('purchase_bills').upsert({
+    if (inwErr) {
+      reportError('Save inward transaction', inwErr);
+      return false;
+    }
+
+    const { error: billErr } = await supabase.from('purchase_bills').upsert({
       id: bill.id,
       bill_number: bill.purchaseNumber,
       inward_id: inward.id,
@@ -585,44 +794,61 @@ export async function upsertInwardAndBillInSupabase(inward: InwardTransaction, b
       total_amount: bill.finalAmount,
       status: 'Unpaid',
     });
+
+    if (billErr) {
+      reportError('Save purchase bill', billErr);
+      return false;
+    }
+
+    return true;
   } catch (e) {
-    console.error('upsertInwardAndBillInSupabase error:', e);
+    reportError('Save inward & bill', e);
+    return false;
   }
 }
 
-export async function upsertProductionInSupabase(p: ProductionTransaction) {
-  if (!isSupabaseConfigured) return;
+export async function upsertProductionInSupabase(p: ProductionTransaction): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
   try {
-    await supabase.from('production_transactions').upsert({
+    const { error } = await supabase.from('production_transactions').upsert({
       id: p.id,
       batch_number: p.batchNumber,
       date: p.date,
       financial_year: p.financialYear,
       raw_material_id: p.rawMaterialId || null,
-      raw_material_consumed: p.rawMaterialConsumed,
-      consumption_unit: p.consumptionUnit,
-      normalized_consumed_kg: p.normalizedConsumedKg,
+      raw_material_consumed: p.rawMaterialConsumed || 0,
+      consumption_unit: p.consumptionUnit || 'TON',
+      normalized_consumed_kg: p.normalizedConsumedKg || 0,
       product_id: p.productId,
       total_manufactured: p.totalManufactured,
       net_good_bricks: p.netGoodBricks,
       damaged_rejected: p.damagedRejected,
       remarks: p.remarks || '',
     });
+    if (error) {
+      reportError('Save production batch', error);
+      return false;
+    }
+    return true;
   } catch (e) {
-    console.error('upsertProductionInSupabase error:', e);
+    reportError('Save production batch', e);
+    return false;
   }
 }
 
-export async function upsertOutwardAndInvoiceInSupabase(outward: OutwardTransaction, invoice: SalesInvoice) {
-  if (!isSupabaseConfigured) return;
+export async function upsertOutwardAndInvoiceInSupabase(
+  outward: OutwardTransaction,
+  invoice: SalesInvoice
+): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
   try {
-    await supabase.from('outward_transactions').upsert({
+    const { error: outErr } = await supabase.from('outward_transactions').upsert({
       id: outward.id,
       dispatch_number: outward.outwardNumber,
       date: outward.date,
       financial_year: outward.financialYear,
       party_id: outward.partyId,
-      delivery_address_id: outward.deliveryAddressId,
+      delivery_address_id: outward.deliveryAddressId || null,
       product_id: outward.productId,
       quantity: outward.quantity,
       unit: outward.unit,
@@ -630,7 +856,7 @@ export async function upsertOutwardAndInvoiceInSupabase(outward: OutwardTransact
       rate_unit: outward.rateUnit,
       gross_amount: outward.subtotal,
       discount: outward.discount,
-      additional_charges: outward.additionalCharges, // Loading Cost
+      additional_charges: outward.additionalCharges,
       taxable_amount: invoice.taxableAmount,
       gst_mode: invoice.gstMode,
       tax_percent: outward.taxPercent,
@@ -638,16 +864,21 @@ export async function upsertOutwardAndInvoiceInSupabase(outward: OutwardTransact
       sgst: invoice.sgst,
       igst: invoice.igst,
       total_amount: outward.finalAmount,
-      challan_number: outward.challanNumber,
+      challan_number: outward.challanNumber || '',
       vehicle_type: outward.vehicleType,
-      vehicle_id: outward.vehicleId,
-      vehicle_number: outward.vehicleNumber,
-      driver_name: outward.driverName,
-      delivery_person: outward.deliveryPerson,
+      vehicle_id: outward.vehicleId || null,
+      vehicle_number: outward.vehicleNumber || '',
+      driver_name: outward.driverName || '',
+      delivery_person: outward.deliveryPerson || '',
       remarks: outward.remarks || '',
     });
 
-    await supabase.from('sales_invoices').upsert({
+    if (outErr) {
+      reportError('Save outward dispatch', outErr);
+      return false;
+    }
+
+    const { error: invErr } = await supabase.from('sales_invoices').upsert({
       id: invoice.id,
       invoice_number: invoice.invoiceNumber,
       outward_id: outward.id,
@@ -655,7 +886,7 @@ export async function upsertOutwardAndInvoiceInSupabase(outward: OutwardTransact
       due_date: invoice.dueDate,
       financial_year: invoice.financialYear,
       party_id: invoice.partyId,
-      delivery_address_id: invoice.deliveryAddressId,
+      delivery_address_id: invoice.deliveryAddressId || null,
       gross_amount: invoice.subtotal,
       discount: invoice.discount,
       additional_charges: invoice.additionalCharges,
@@ -668,15 +899,23 @@ export async function upsertOutwardAndInvoiceInSupabase(outward: OutwardTransact
       total_amount: invoice.finalAmount,
       status: 'Unpaid',
     });
+
+    if (invErr) {
+      reportError('Save sales invoice', invErr);
+      return false;
+    }
+
+    return true;
   } catch (e) {
-    console.error('upsertOutwardAndInvoiceInSupabase error:', e);
+    reportError('Save outward & invoice', e);
+    return false;
   }
 }
 
-export async function upsertCustomerPaymentInSupabase(cp: CustomerPayment) {
-  if (!isSupabaseConfigured) return;
+export async function upsertCustomerPaymentInSupabase(cp: CustomerPayment): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
   try {
-    await supabase.from('customer_payments').upsert({
+    const { error } = await supabase.from('customer_payments').upsert({
       id: cp.id,
       receipt_number: cp.receiptNumber,
       date: cp.date,
@@ -686,17 +925,23 @@ export async function upsertCustomerPaymentInSupabase(cp: CustomerPayment) {
       payment_mode: cp.paymentMode,
       reference_number: cp.referenceNumber || '',
       notes: cp.remarks || '',
-      allocations: cp.allocations,
+      allocations: cp.allocations || [],
     });
+    if (error) {
+      reportError('Save customer receipt', error);
+      return false;
+    }
+    return true;
   } catch (e) {
-    console.error('upsertCustomerPaymentInSupabase error:', e);
+    reportError('Save customer receipt', e);
+    return false;
   }
 }
 
-export async function upsertSupplierPaymentInSupabase(sp: SupplierPayment) {
-  if (!isSupabaseConfigured) return;
+export async function upsertSupplierPaymentInSupabase(sp: SupplierPayment): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
   try {
-    await supabase.from('supplier_payments').upsert({
+    const { error } = await supabase.from('supplier_payments').upsert({
       id: sp.id,
       payment_number: sp.paymentNumber,
       date: sp.date,
@@ -706,34 +951,48 @@ export async function upsertSupplierPaymentInSupabase(sp: SupplierPayment) {
       payment_mode: sp.paymentMode,
       reference_number: sp.referenceNumber || '',
       notes: sp.remarks || '',
-      allocations: sp.allocations,
+      allocations: sp.allocations || [],
     });
+    if (error) {
+      reportError('Save supplier payment', error);
+      return false;
+    }
+    return true;
   } catch (e) {
-    console.error('upsertSupplierPaymentInSupabase error:', e);
+    reportError('Save supplier payment', e);
+    return false;
   }
 }
 
-export async function upsertVehicleExpenseInSupabase(ve: VehicleExpense) {
-  if (!isSupabaseConfigured) return;
+export async function upsertVehicleExpenseInSupabase(ve: VehicleExpense): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
   try {
-    await supabase.from('vehicle_expenses').upsert({
+    const { dbCategory, vendorTag } = mapExpenseCategoryToDb(ve.category);
+    const { error } = await supabase.from('vehicle_expenses').upsert({
       id: ve.id,
       vehicle_id: ve.vehicleId,
       date: ve.date,
       financial_year: ve.financialYear,
-      expense_category: ve.category,
+      expense_category: dbCategory,
       amount: ve.amount,
-      remarks: ve.remarks || ve.description,
+      vendor_name: vendorTag,
+      remarks: ve.remarks || ve.description || '',
     });
+    if (error) {
+      reportError('Save vehicle expense', error);
+      return false;
+    }
+    return true;
   } catch (e) {
-    console.error('upsertVehicleExpenseInSupabase error:', e);
+    reportError('Save vehicle expense', e);
+    return false;
   }
 }
 
-export async function upsertAdjustmentInSupabase(adj: AdjustmentNote) {
-  if (!isSupabaseConfigured) return;
+export async function upsertAdjustmentInSupabase(adj: AdjustmentNote): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
   try {
-    await supabase.from('adjustment_notes').upsert({
+    const { error } = await supabase.from('adjustment_notes').upsert({
       id: adj.id,
       adjustment_number: adj.adjustmentNumber,
       date: adj.date,
@@ -744,32 +1003,162 @@ export async function upsertAdjustmentInSupabase(adj: AdjustmentNote) {
       amount: adj.amount,
       reason: adj.reason,
     });
+    if (error) {
+      reportError('Save adjustment note', error);
+      return false;
+    }
+    return true;
   } catch (e) {
-    console.error('upsertAdjustmentInSupabase error:', e);
+    reportError('Save adjustment note', e);
+    return false;
   }
 }
 
-export async function upsertSettingsInSupabase(settings: BusinessSettings) {
-  if (!isSupabaseConfigured) return;
+export async function upsertStockAdjustmentInSupabase(
+  sa: StockAdjustment,
+  itemName: string
+): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
   try {
-    await supabase.from('business_settings').upsert({
+    const { error } = await supabase.from('stock_adjustments').upsert({
+      id: sa.id,
+      adjustment_number: sa.adjustmentNumber,
+      date: sa.date,
+      item_type: sa.itemType,
+      item_id: sa.itemId,
+      item_name: itemName || sa.itemId,
+      direction: sa.direction === 'Add' ? 'Add' : 'Subtract',
+      quantity: sa.displayQty,
+      unit: sa.displayUnit,
+      quantity_normalized: sa.quantityNormalized,
+      reason: sa.remarks || '',
+    });
+    if (error) {
+      reportError('Save stock adjustment', error);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    reportError('Save stock adjustment', e);
+    return false;
+  }
+}
+
+export async function upsertSettingsInSupabase(settings: BusinessSettings): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
+  try {
+    const { error } = await supabase.from('business_settings').upsert({
       id: 'settings_default',
       company_name: settings.businessName,
       financial_year: settings.financialYear,
-      gstin: settings.gstin,
+      invoice_prefix: settings.invoicePrefix || 'INV',
+      purchase_prefix: settings.purchasePrefix || 'BILL',
+      party_prefix: settings.partyPrefix || 'PRT',
+      gstin: settings.gstin || '',
       pan: settings.gstin ? settings.gstin.slice(2, 12) : '',
-      address: settings.factoryAddress,
-      phone: settings.phone,
-      email: settings.email,
-      bank_name: settings.bankName,
-      bank_account_no: settings.accountNumber,
-      bank_ifsc: settings.ifscCode,
+      address: settings.factoryAddress || '',
+      phone: settings.phone || '',
+      email: settings.email || '',
+      bank_name: settings.bankName || '',
+      bank_account_no: settings.accountNumber || '',
+      bank_ifsc: settings.ifscCode || '',
+      product_units: settings.productUnits || ['PCS', 'Bricks', 'TON', 'NOS', 'KG'],
       payment_modes: settings.paymentModes || ['Bank Transfer', 'Cash', 'UPI', 'Cheque', 'Aangadiyu', 'Other'],
       updated_at: new Date().toISOString(),
     });
+    if (error) {
+      reportError('Save settings', error);
+      return false;
+    }
+    return true;
   } catch (e) {
-    console.error('upsertSettingsInSupabase error:', e);
+    reportError('Save settings', e);
+    return false;
   }
+}
+
+// --------------------------------------------------------------------------
+// MIGRATION HELPER: PUSH EXISTING LOCALSTORAGE DATA INTO EMPTY SUPABASE DB
+// --------------------------------------------------------------------------
+export async function syncAllLocalStateToSupabase(localState: ERPState): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
+
+  const hasLocalBusinessData =
+    localState.companies.length +
+      localState.parties.length +
+      localState.partyAddresses.length +
+      localState.rawMaterials.length +
+      localState.products.length +
+      localState.vehicles.length +
+      localState.inwardTransactions.length +
+      localState.purchaseBills.length +
+      localState.productionTransactions.length +
+      localState.outwardTransactions.length +
+      localState.salesInvoices.length +
+      localState.customerPayments.length +
+      localState.supplierPayments.length +
+      localState.adjustments.length +
+      localState.vehicleExpenses.length +
+      localState.stockAdjustments.length >
+    0;
+
+  if (!hasLocalBusinessData) return false;
+
+  // Upload strictly in Foreign-Key dependency order
+  for (const c of localState.companies) {
+    await upsertCompanyInSupabase(c);
+  }
+  for (const p of localState.parties) {
+    await upsertPartyInSupabase(p);
+  }
+  for (const addr of localState.partyAddresses) {
+    await upsertPartyAddressInSupabase(addr);
+  }
+  for (const rm of localState.rawMaterials) {
+    await upsertRawMaterialInSupabase(rm);
+  }
+  for (const pr of localState.products) {
+    await upsertProductInSupabase(pr);
+  }
+  for (const v of localState.vehicles) {
+    await upsertVehicleInSupabase(v);
+  }
+  for (const inw of localState.inwardTransactions) {
+    const bill = localState.purchaseBills.find((b) => b.inwardTransactionId === inw.id);
+    if (bill) {
+      await upsertInwardAndBillInSupabase(inw, bill);
+    }
+  }
+  for (const prod of localState.productionTransactions) {
+    await upsertProductionInSupabase(prod);
+  }
+  for (const out of localState.outwardTransactions) {
+    const inv = localState.salesInvoices.find((i) => i.outwardTransactionId === out.id);
+    if (inv) {
+      await upsertOutwardAndInvoiceInSupabase(out, inv);
+    }
+  }
+  for (const cp of localState.customerPayments) {
+    await upsertCustomerPaymentInSupabase(cp);
+  }
+  for (const sp of localState.supplierPayments) {
+    await upsertSupplierPaymentInSupabase(sp);
+  }
+  for (const adj of localState.adjustments) {
+    await upsertAdjustmentInSupabase(adj);
+  }
+  for (const ve of localState.vehicleExpenses) {
+    await upsertVehicleExpenseInSupabase(ve);
+  }
+  for (const sa of localState.stockAdjustments) {
+    const itemName =
+      sa.itemType === 'RawMaterial'
+        ? localState.rawMaterials.find((r) => r.id === sa.itemId)?.name || sa.itemId
+        : localState.products.find((p) => p.id === sa.itemId)?.name || sa.itemId;
+    await upsertStockAdjustmentInSupabase(sa, itemName);
+  }
+  await upsertSettingsInSupabase(localState.settings);
+  return true;
 }
 
 // --------------------------------------------------------------------------
@@ -780,12 +1169,12 @@ export async function deleteRecordFromSupabase(tableName: string, id: string): P
   try {
     const { error } = await supabase.from(tableName).delete().eq('id', id);
     if (error) {
-      console.error(`Supabase delete error on ${tableName}:`, error);
+      reportError(`Delete from ${tableName}`, error);
       return false;
     }
     return true;
   } catch (err) {
-    console.error(`Exception during delete from ${tableName}:`, err);
+    reportError(`Delete from ${tableName}`, err);
     return false;
   }
 }

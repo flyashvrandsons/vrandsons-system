@@ -25,8 +25,9 @@ import {
   CheckCircle2,
   Building2,
   FileText,
+  RefreshCw,
 } from 'lucide-react';
-import { useERP } from '../../context/ERPContext';
+import { useERP, DbSyncStatus } from '../../context/ERPContext';
 import { formatDate, formatINR, getTodayISO } from '../../utils/format';
 import {
   getProductStock,
@@ -150,6 +151,9 @@ interface SidebarContentProps {
   navRef?: React.Ref<HTMLElement>;
   onNavScroll?: (e: React.UIEvent<HTMLElement>) => void;
   onNavClick?: () => void;
+  syncStatus: DbSyncStatus;
+  lastSyncedAt: string | null;
+  onRefreshSync: () => void;
 }
 
 const SidebarContent: React.FC<SidebarContentProps> = React.memo(({
@@ -166,6 +170,9 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(({
   navRef,
   onNavScroll,
   onNavClick,
+  syncStatus,
+  lastSyncedAt,
+  onRefreshSync,
 }) => (
   <div className="flex flex-col h-full bg-white border-r border-slate-200/80">
     {/* Brand */}
@@ -292,12 +299,34 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(({
       <div className="p-3 m-2.5 rounded-2xl bg-slate-50 border border-slate-200/70 text-xs">
         <div className="flex items-center justify-between text-slate-600 font-semibold">
           <span>{financialYear}</span>
-          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isSupabaseConfigured ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'
-            }`}>
-            {isSupabaseConfigured ? 'SUPABASE' : 'LOCALSTORAGE'}
-          </span>
+          <button
+            type="button"
+            onClick={onRefreshSync}
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold transition-colors ${
+              !isSupabaseConfigured || syncStatus === 'offline'
+                ? 'bg-blue-100 text-blue-700'
+                : syncStatus === 'error'
+                ? 'bg-rose-100 text-rose-700'
+                : syncStatus === 'syncing'
+                ? 'bg-amber-100 text-amber-800'
+                : 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200/70'
+            }`}
+            title={lastSyncedAt ? `Last synced at ${lastSyncedAt}. Click to refresh.` : 'Click to sync with Supabase'}
+          >
+            <RefreshCw className={`w-2.5 h-2.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
+            {!isSupabaseConfigured || syncStatus === 'offline'
+              ? 'LOCAL'
+              : syncStatus === 'error'
+              ? 'DB ERROR'
+              : syncStatus === 'syncing'
+              ? 'SYNCING'
+              : 'SUPABASE'}
+          </button>
         </div>
-        <p className="text-[11px] text-slate-400 mt-1 truncate">{city}, {state}</p>
+        <p className="text-[11px] text-slate-400 mt-1 truncate">
+          {city}, {state}
+          {lastSyncedAt && syncStatus === 'synced' ? ` • ${lastSyncedAt}` : ''}
+        </p>
       </div>
     )}
   </div>
@@ -305,7 +334,7 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(({
 
 export const AppLayout: React.FC = () => {
   useFormKeyboardNav();
-  const { state } = useERP();
+  const { state, syncStatus, lastSyncedAt, refreshFromDatabase } = useERP();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -553,6 +582,9 @@ export const AppLayout: React.FC = () => {
           navRef={desktopNavRef}
           onNavScroll={handleNavScroll}
           onNavClick={handleNavClick}
+          syncStatus={syncStatus}
+          lastSyncedAt={lastSyncedAt}
+          onRefreshSync={() => void refreshFromDatabase(true)}
         />
       </aside>
 
@@ -572,6 +604,9 @@ export const AppLayout: React.FC = () => {
               financialYear={state.settings.financialYear}
               city={state.settings.city}
               state={state.settings.state}
+              syncStatus={syncStatus}
+              lastSyncedAt={lastSyncedAt}
+              onRefreshSync={() => void refreshFromDatabase(true)}
             />
           </div>
         </div>
@@ -628,6 +663,23 @@ export const AppLayout: React.FC = () => {
 
           {/* Right controls */}
           <div className="flex items-center gap-2 sm:gap-3">
+            {/* Live Database Sync Button */}
+            <button
+              type="button"
+              onClick={() => void refreshFromDatabase(true)}
+              className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                syncStatus === 'error'
+                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                  : syncStatus === 'syncing'
+                  ? 'bg-amber-50 text-amber-700 border-amber-200'
+                  : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100/80'
+              }`}
+              title={lastSyncedAt ? `Synced with database at ${lastSyncedAt}. Click to refresh.` : 'Refresh from database'}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
+              <span>{syncStatus === 'syncing' ? 'Syncing...' : syncStatus === 'error' ? 'Sync Error' : 'Synced'}</span>
+            </button>
+
             {/* Current Date Pill */}
             <div className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold">
               <Calendar className="w-3.5 h-3.5 text-blue-600" />
