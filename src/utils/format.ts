@@ -83,6 +83,9 @@ export function computePurchaseSubtotal(
   rate: number,
   rateUnit: PurchaseRateUnit
 ): number {
+  if (rateUnit === 'Per Unit' || rateUnit === 'Per NOS') {
+    return Math.round(quantity * rate * 100) / 100;
+  }
   const kg = toKg(quantity, unit);
   if (rateUnit === 'Per KG') {
     return Math.round(kg * rate * 100) / 100;

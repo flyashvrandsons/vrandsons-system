@@ -149,13 +149,9 @@ export const DashboardPage: React.FC = () => {
         </p>
         <div className="flex flex-wrap gap-2">
           {[
-            { label: 'Add Raw Material Inward', to: '/inventory/inward?new=1', dark: true },
+            { label: 'New Item Inward-Outward Trip', to: '/inventory/register?new=1', dark: true },
             { label: 'Add Production', to: '/production/history?new=1', dark: false },
-            { label: 'Add Finished Outward', to: '/inventory/outward?new=1', dark: true },
-            { label: 'Add Customer', to: '/parties/customers?new=1', dark: false },
-            { label: 'Add Supplier', to: '/parties/suppliers?new=1', dark: false },
-            { label: 'Create Purchase Bill', to: '/inventory/inward?new=1', dark: false },
-            { label: 'Create Sales Invoice', to: '/inventory/outward?new=1', dark: false },
+            { label: 'Add Customer / Supplier', to: '/parties?new=1', dark: false },
             { label: 'Record Payment', to: '/sales/payments?new=1', dark: false },
             { label: 'Add Vehicle', to: '/vehicles?new=1', dark: false },
             { label: 'Add Machine / Cost', to: '/machinery?new=cost', dark: false },
@@ -448,7 +444,9 @@ export const DashboardPage: React.FC = () => {
               <div key={t.id} className="flex justify-between py-1.5 border-b border-slate-100 last:border-0">
                 <div>
                   <p className="font-semibold text-slate-800">{t.inwardNumber}</p>
-                  <p className="text-slate-500">{state.rawMaterials.find((m) => m.id === t.rawMaterialId)?.name}</p>
+                  <p className="text-slate-500">
+                    {(state.products.find((p) => p.id === t.rawMaterialId) || state.rawMaterials.find((m) => m.id === t.rawMaterialId))?.name}
+                  </p>
                 </div>
                 <div className="text-right">
                   <p className="font-bold">{t.quantity} {t.unit}</p>

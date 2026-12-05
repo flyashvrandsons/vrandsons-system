@@ -18,7 +18,20 @@ import {
   VehicleExpense,
   Machine,
   MachineryCost,
+  Driver,
+  TripExpenseTopic,
+  TripEntry,
 } from '../types/erp';
+
+export const DEFAULT_TRIP_EXPENSE_TOPICS: TripExpenseTopic[] = [
+  { id: 'tet_diesel', name: 'Diesel / Fuel' },
+  { id: 'tet_toll', name: 'Toll Tax' },
+  { id: 'tet_driver', name: 'Driver Allowance / Bhattha' },
+  { id: 'tet_loading', name: 'Loading / Unloading' },
+  { id: 'tet_rto', name: 'RTO / Police / Entry' },
+  { id: 'tet_repair', name: 'Repair / Puncture' },
+  { id: 'tet_other', name: 'Other' },
+];
 
 export const DEFAULT_SETTINGS: BusinessSettings = {
   businessName: 'Flyash Bricks',
@@ -50,11 +63,11 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   paymentPrefix: 'PAY',
   adjustmentPrefix: 'ADJ',
   partyPrefix: 'PRT',
-  materialUnits: ['KG', 'TON'],
-  productUnits: ['PCS', 'Bricks', 'TON', 'NOS', 'KG'],
+  materialUnits: ['KG', 'TON', 'NOS'],
+  productUnits: ['KG', 'TON', 'NOS', 'PCS', 'Bricks'],
   materialCategories: ['Flyash', 'Cement', 'Sand', 'Chemical', 'Other'],
-  productCategories: ['Flyash Bricks', 'Paver Blocks', 'Solid Blocks', 'Other'],
-  paymentModes: ['Bank Transfer', 'Cash', 'UPI', 'Cheque', 'Aangadiyu', 'Other'],
+  productCategories: ['Flyash Bricks', 'Raw Material', 'Paver Blocks', 'Solid Blocks', 'Other'],
+  paymentModes: ['Credit / Pending', 'Cash', 'UPI', 'Bank Transfer', 'Cheque', 'Aangadiyu', 'Other'],
   defaultMinRawStockKg: 0,
   defaultMinProductStock: 0,
   defaultFactoryAddress: 'Kiln Yard Gate 1, Plot 42, GIDC Dahej, Bharuch, Gujarat',
@@ -1922,6 +1935,8 @@ const vehicleExpenses: VehicleExpense[] = [
 export function createDemoERPState(): ERPState {
   const machines: Machine[] = [];
   const machineryCosts: MachineryCost[] = [];
+  const drivers: Driver[] = [];
+  const tripEntries: TripEntry[] = [];
   return {
     companies,
     parties,
@@ -1940,6 +1955,9 @@ export function createDemoERPState(): ERPState {
     vehicleExpenses,
     machines,
     machineryCosts,
+    drivers,
+    tripExpenseTopics: DEFAULT_TRIP_EXPENSE_TOPICS,
+    tripEntries,
     stockAdjustments: [],
     settings: DEFAULT_SETTINGS,
   };
@@ -1964,6 +1982,9 @@ export function createEmptyERPState(): ERPState {
     vehicleExpenses: [],
     machines: [],
     machineryCosts: [],
+    drivers: [],
+    tripExpenseTopics: DEFAULT_TRIP_EXPENSE_TOPICS,
+    tripEntries: [],
     stockAdjustments: [],
     settings: DEFAULT_SETTINGS,
   };

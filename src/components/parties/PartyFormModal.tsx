@@ -46,6 +46,7 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
   const [city, setCity] = useState('');
   const [stateName, setStateName] = useState('Gujarat');
   const [pinCode, setPinCode] = useState('');
+  const [isSelf, setIsSelf] = useState(false);
   const [remarks, setRemarks] = useState('');
   const [status, setStatus] = useState<StatusType>('Active');
   const [addressesList, setAddressesList] = useState<DraftAddress[]>([]);
@@ -71,6 +72,7 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
       setCity(editingParty.city);
       setStateName(editingParty.state);
       setPinCode(editingParty.pinCode);
+      setIsSelf(Boolean(editingParty.isSelf));
       setRemarks(editingParty.remarks || '');
       setStatus(editingParty.status);
 
@@ -117,6 +119,7 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
       setCity('');
       setStateName('Gujarat');
       setPinCode('');
+      setIsSelf(false);
       setRemarks('');
       setStatus('Active');
       setAddressesList([
@@ -209,6 +212,7 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
         city: city.trim(),
         state: stateName.trim(),
         pinCode: pinCode.trim(),
+        isSelf,
         remarks: remarks.trim() || undefined,
         status,
       });
@@ -250,6 +254,7 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
         city: city.trim(),
         state: stateName.trim(),
         pinCode: pinCode.trim(),
+        isSelf,
         remarks: remarks.trim() || undefined,
         status,
       });
@@ -282,7 +287,22 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
       <form onSubmit={handleSubmit} className="space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Party Type *</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-semibold text-slate-600">Party Type *</label>
+              <label className="inline-flex items-center gap-1 text-[11px] font-bold text-[#00254f] cursor-pointer" title="Mark if this is our own factory account (updates factory stock)">
+                <input
+                  type="checkbox"
+                  checked={isSelf}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setIsSelf(checked);
+                    if (checked) setType('Both');
+                  }}
+                  className="rounded border-slate-300 text-[#00254f]"
+                />
+                Self
+              </label>
+            </div>
             <select
               value={type}
               onChange={(e) => setType(e.target.value as PartyType)}

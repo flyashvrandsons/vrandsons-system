@@ -180,7 +180,9 @@ export const PartyProfilePage: React.FC = () => {
 
     // Purchases
     for (const bill of state.purchaseBills.filter((b) => b.partyId === party.id)) {
-      const mat = state.rawMaterials.find((m) => m.id === bill.rawMaterialId);
+      const mat =
+        state.products.find((p) => p.id === bill.rawMaterialId) ||
+        state.rawMaterials.find((m) => m.id === bill.rawMaterialId);
       const fin = getPurchaseBillFinancials(state, bill);
       list.push({
         id: `pur_${bill.id}`,

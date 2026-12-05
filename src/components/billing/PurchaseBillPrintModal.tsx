@@ -20,7 +20,9 @@ export const PurchaseBillPrintModal: React.FC<PurchaseBillPrintModalProps> = ({ 
 
   const { settings } = state;
   const party = state.parties.find((p) => p.id === bill.partyId);
-  const material = state.rawMaterials.find((m) => m.id === bill.rawMaterialId);
+  const material =
+    state.products.find((p) => p.id === bill.rawMaterialId) ||
+    state.rawMaterials.find((m) => m.id === bill.rawMaterialId);
   const fin = getPurchaseBillFinancials(state, bill);
   const partyFin = party ? getPartyFinancialSummary(state, party.id) : null;
   const previousPayable = Math.max(0, (partyFin?.outstandingPayable ?? 0) - fin.pendingAmount);

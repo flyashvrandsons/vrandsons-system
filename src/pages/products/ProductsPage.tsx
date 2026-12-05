@@ -9,20 +9,22 @@ import { Modal } from '../../components/ui/Modal';
 import { Product, SalesRateUnit, StatusType } from '../../types/erp';
 
 export const ProductsPage: React.FC = () => {
-  const { state, addProduct, updateProduct, deleteProduct, requestConfirm } = useERP();
+  const { state, addProduct, updateProduct, deleteProduct, addItemUnit, requestConfirm } = useERP();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
   const [historyProduct, setHistoryProduct] = useState<Product | null>(null);
+  const [quickUnitOpen, setQuickUnitOpen] = useState(false);
+  const [quickUnitName, setQuickUnitName] = useState('');
 
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
-  const [category, setCategory] = useState('Clay Bricks');
+  const [category, setCategory] = useState('Flyash Bricks');
   const [description, setDescription] = useState('');
-  const [unit, setUnit] = useState('PCS');
+  const [unit, setUnit] = useState('TON');
   const [openingStock, setOpeningStock] = useState(0);
-  const [defaultRate, setDefaultRate] = useState(8);
-  const [rateUnit, setRateUnit] = useState<SalesRateUnit>('Per Brick');
+  const [defaultRate, setDefaultRate] = useState(0);
+  const [rateUnit, setRateUnit] = useState<SalesRateUnit>('Per Unit');
   const [status, setStatus] = useState<StatusType>('Active');
 
   const rows = useMemo(
@@ -33,21 +35,22 @@ export const ProductsPage: React.FC = () => {
   const productMovements = useMemo(() => {
     if (!historyProduct) return [];
     return getStockMovementHistory(state).filter(
-      (m) => m.itemType === 'Product' && m.itemId === historyProduct.id
+      (m) => m.itemId === historyProduct.id
     );
   }, [state, historyProduct]);
 
   const openNew = () => {
     setEditing(null);
-    setCode(`PRD-${String(state.products.length + 1).padStart(3, '0')}`);
+    setCode(`ITM-${String(state.products.length + 1).padStart(3, '0')}`);
     setName('');
-    setCategory(state.settings.productCategories[0] || 'Clay Bricks');
+    setCategory(state.settings.productCategories[0] || 'Flyash Bricks');
     setDescription('');
-    setUnit('PCS');
+    setUnit('TON');
     setOpeningStock(0);
-    setDefaultRate(8);
-    setRateUnit('Per Brick');
+    setDefaultRate(0);
+    setRateUnit('Per Unit');
     setStatus('Active');
+    setQuickUnitOpen(false);
     setModalOpen(true);
   };
 
@@ -99,15 +102,15 @@ export const ProductsPage: React.FC = () => {
 
   type Row = (typeof rows)[number];
   const columns: Column<Row>[] = [
-    { key: 'code', header: 'Product Code', sortValue: (r) => r.product.code, render: (r) => <span className="font-mono text-xs font-semibold text-slate-600">{r.product.code}</span> },
+    { key: 'code', header: 'Item Code', sortValue: (r) => r.product.code, render: (r) => <span className="font-mono text-xs font-semibold text-slate-600">{r.product.code}</span> },
     {
       key: 'name',
-      header: 'Product Name',
+      header: 'Item Name',
       sortValue: (r) => r.product.name,
       render: (r) => (
         <div>
           <p className="font-bold text-slate-900">{r.product.name}</p>
-          <p className="text-xs text-slate-500">{r.product.category} • {r.product.description || ''}</p>
+          <p className="text-xs text-slate-500">{r.product.category}{r.product.description ? ` • ${r.product.description}` : ''}</p>
         </div>
       ),
     },
@@ -123,10 +126,11 @@ export const ProductsPage: React.FC = () => {
         </div>
       ),
     },
-    { key: 'open', header: 'Opening', align: 'right', sortValue: (r) => r.openingStock, render: (r) => formatNumber(r.openingStock) },
-    { key: 'prod', header: 'Net Good Prod.', align: 'right', sortValue: (r) => r.totalProducedGood, render: (r) => <span className="text-emerald-700 font-semibold">+{formatNumber(r.totalProducedGood)}</span> },
-    { key: 'disp', header: 'Dispatched', align: 'right', sortValue: (r) => r.totalDispatched, render: (r) => <span className="text-blue-700 font-semibold">-{formatNumber(r.totalDispatched)}</span> },
-    { key: 'avail', header: 'Available Stock', align: 'right', sortValue: (r) => r.availableStock, render: (r) => <span className="font-extrabold text-slate-900">{formatNumber(r.availableStock)} {r.product.unit}</span> },
+    { key: 'open', header: 'Opening', align: 'right', sortValue: (r) => r.openingStock, render: (r) => formatNumber(r.openingStock, 2) },
+    { key: 'inward', header: 'Inward (Self)', align: 'right', sortValue: (r) => r.totalInwardToSelf, render: (r) => <span className="text-[#00254f] font-semibold">+{formatNumber(r.totalInwardToSelf, 2)}</span> },
+    { key: 'prod', header: 'Produced', align: 'right', sortValue: (r) => r.totalProducedGood, render: (r) => <span className="text-emerald-700 font-semibold">+{formatNumber(r.totalProducedGood, 2)}</span> },
+    { key: 'disp', header: 'Dispatched', align: 'right', sortValue: (r) => r.totalDispatched, render: (r) => <span className="text-blue-700 font-semibold">-{formatNumber(r.totalDispatched, 2)}</span> },
+    { key: 'avail', header: 'Available Stock', align: 'right', sortValue: (r) => r.availableStock, render: (r) => <span className="font-extrabold text-slate-900">{formatNumber(r.availableStock, 2)} {r.product.unit}</span> },
     { key: 'status', header: 'Stock Status', sortValue: (r) => r.status, render: (r) => <StatusBadge status={r.status} /> },
     {
       key: 'actions',
@@ -137,7 +141,7 @@ export const ProductsPage: React.FC = () => {
           <button
             onClick={() => setHistoryProduct(r.product)}
             className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50"
-            title="Product Movement History"
+            title="Item Movement History"
           >
             <History className="w-4 h-4" />
           </button>
@@ -147,7 +151,7 @@ export const ProductsPage: React.FC = () => {
           <button
             onClick={() =>
               requestConfirm({
-                title: 'Delete Product',
+                title: 'Delete Item',
                 message: `Delete ${r.product.name}?`,
                 confirmLabel: 'Delete',
                 danger: true,
@@ -168,15 +172,15 @@ export const ProductsPage: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">
-            <Package className="w-6 h-6 text-blue-600" />
-            Finished Brick Products
+            <Package className="w-6 h-6 text-[#fe7702]" />
+            Items Master
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Opening Stock + Net Good Production - Outward Dispatch = Available Finished Stock.
+            Unified Items list (Materials &amp; Bricks). Opening + Inward (to Self) + Production - Dispatched (from Self) = Available Stock.
           </p>
         </div>
-        <button onClick={openNew} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">
-          <Plus className="w-4 h-4" /> Add Product
+        <button onClick={openNew} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#00254f] hover:bg-[#001d3f] text-white text-sm font-semibold">
+          <Plus className="w-4 h-4 text-[#fe7702]" /> Add Item
         </button>
       </div>
 
@@ -184,7 +188,7 @@ export const ProductsPage: React.FC = () => {
         data={rows}
         columns={columns}
         keyField={(r) => r.product.id}
-        searchPlaceholder="Search product name, code, category..."
+        searchPlaceholder="Search item name, code, category..."
         searchFilter={(r, q) =>
           r.product.name.toLowerCase().includes(q) ||
           r.product.code.toLowerCase().includes(q) ||
@@ -192,34 +196,78 @@ export const ProductsPage: React.FC = () => {
         }
       />
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit Product' : 'Add Brick Product'} maxWidth="lg">
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit Item' : 'Add New Item'} maxWidth="2xl">
         <form onSubmit={handleSubmit} className="space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Product Code *</label>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Item Code *</label>
               <input required value={code} onChange={(e) => setCode(e.target.value)} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Product Name *</label>
-              <input required value={name} onChange={(e) => setName(e.target.value)} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Item Name *</label>
+              <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Flyash, Cement, Ready Brick 9x4x3" className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" autoFocus />
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Category</label>
               <select value={category} onChange={(e) => setCategory(e.target.value)} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl">
-                {state.settings.productCategories.map((c) => <option key={c} value={c}>{c}</option>)}
+                {Array.from(new Set([...state.settings.productCategories, 'Raw Material', 'Unified Item'])).map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Unit</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold text-slate-600">Unit</label>
+                <button type="button" onClick={() => setQuickUnitOpen((v) => !v)} className="text-[11px] font-bold text-blue-600 hover:text-blue-700">
+                  {quickUnitOpen ? 'Close' : '+ Add Unit'}
+                </button>
+              </div>
+              {quickUnitOpen && (
+                <div className="flex gap-1.5 mb-1.5">
+                  <input
+                    value={quickUnitName}
+                    onChange={(e) => setQuickUnitName(e.target.value.toUpperCase())}
+                    placeholder="Unit e.g. BRASS"
+                    className="flex-1 px-2 py-1 text-xs border border-blue-200 rounded-lg uppercase"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const clean = quickUnitName.trim().toUpperCase();
+                      if (!clean) return;
+                      addItemUnit(clean);
+                      setUnit(clean);
+                      setQuickUnitName('');
+                      setQuickUnitOpen(false);
+                    }}
+                    className="px-2.5 py-1 bg-[#00254f] text-white text-xs font-bold rounded-lg"
+                  >
+                    Add
+                  </button>
+                </div>
+              )}
               <select value={unit} onChange={(e) => setUnit(e.target.value)} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl">
-                {Array.from(new Set([...state.settings.productUnits, 'PCS', 'Bricks', 'TON', 'NOS', 'KG'])).map((u) => (
+                {Array.from(new Set(['KG', 'TON', 'NOS', 'PCS', 'Bricks', ...state.settings.productUnits])).map((u) => (
                   <option key={u} value={u}>{u}</option>
                 ))}
               </select>
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Opening Stock</label>
-              <input type="number" min={0} value={openingStock} onChange={(e) => setOpeningStock(Number(e.target.value))} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
+              <input type="number" min={0} step="any" value={openingStock} onChange={(e) => setOpeningStock(Number(e.target.value))} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Default Rate (INR)</label>
+              <input type="number" min={0} step="0.01" value={defaultRate} onChange={(e) => setDefaultRate(Number(e.target.value))} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Rate Unit</label>
+              <select value={rateUnit} onChange={(e) => setRateUnit(e.target.value as SalesRateUnit)} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl">
+                <option value="Per Unit">Per Unit</option>
+                <option value="Per TON">Per TON</option>
+                <option value="Per KG">Per KG</option>
+                <option value="Per NOS">Per NOS</option>
+                <option value="Per Brick">Per Brick</option>
+                <option value="Per 1000 Bricks">Per 1000 Bricks</option>
+              </select>
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Status</label>
@@ -228,28 +276,14 @@ export const ProductsPage: React.FC = () => {
                 <option value="Inactive">Inactive</option>
               </select>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Default Selling Rate (INR)</label>
-              <input type="number" min={0} step="0.01" value={defaultRate} onChange={(e) => setDefaultRate(Number(e.target.value))} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Rate Unit</label>
-              <select value={rateUnit} onChange={(e) => setRateUnit(e.target.value as SalesRateUnit)} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl">
-                <option value="Per Brick">Per Brick</option>
-                <option value="Per 1000 Bricks">Per 1000 Bricks</option>
-                <option value="Per NOS">Per NOS</option>
-                <option value="Per TON">Per TON</option>
-                <option value="Per KG">Per KG</option>
-              </select>
-            </div>
-            <div className="sm:col-span-2">
+            <div className="sm:col-span-3">
               <label className="block text-xs font-semibold text-slate-600 mb-1">Description</label>
               <input value={description} onChange={(e) => setDescription(e.target.value)} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
             </div>
           </div>
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
             <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 text-sm bg-slate-100 rounded-xl">Cancel</button>
-            <button type="submit" className="px-5 py-2 text-sm font-semibold text-white bg-blue-600 rounded-xl">Save Product</button>
+            <button type="submit" className="px-5 py-2 text-sm font-semibold text-white bg-[#00254f] hover:bg-[#001d3f] rounded-xl">Save Item</button>
           </div>
         </form>
       </Modal>

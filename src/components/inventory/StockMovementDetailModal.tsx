@@ -60,7 +60,10 @@ export const StockMovementDetailModal: React.FC<StockMovementDetailModalProps> =
   // Additional lookups for Inward
   const inwardSupplier = inwardTxn ? state.parties.find((p) => p.id === inwardTxn.partyId) : null;
   const inwardCompany = inwardTxn ? state.companies.find((c) => c.id === inwardTxn.companyId) : null;
-  const inwardMaterial = inwardTxn ? state.rawMaterials.find((m) => m.id === inwardTxn.rawMaterialId) : null;
+  const inwardMaterial = inwardTxn
+    ? state.products.find((p) => p.id === inwardTxn.rawMaterialId) ||
+      state.rawMaterials.find((m) => m.id === inwardTxn.rawMaterialId)
+    : null;
   const inwardBill = inwardTxn ? state.purchaseBills.find((b) => b.inwardTransactionId === inwardTxn.id) : null;
   const inwardPayments = inwardBill
     ? state.supplierPayments.filter((p) => p.allocations?.some((a) => a.purchaseBillId === inwardBill.id))
