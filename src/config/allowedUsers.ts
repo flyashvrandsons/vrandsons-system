@@ -1,6 +1,6 @@
 // Fixed authorized login emails (lowercase)
 export const AUTHORIZED_LOGIN_EMAILS: string[] = [
-  'flyashvrandsons@gmail.com',
+  'hetp82259@gmail.com',
 ];
 
 export function isAuthorizedLoginEmail(email: string): boolean {

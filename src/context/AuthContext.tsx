@@ -207,7 +207,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             email,
           });
           if (resendErr) {
-            return { ok: false, error: formatAuthError(resendErr) };
+            const msg = resendErr.message.toLowerCase();
+            if (!msg.includes('only request this after') && !msg.includes('rate limit')) {
+              return { ok: false, error: formatAuthError(resendErr) };
+            }
           }
           window.sessionStorage.setItem('ankur_erp_otp_pending', email);
           setPendingOtp({
@@ -218,7 +221,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           });
           return {
             ok: true,
-            info: `Your email was pending confirmation. Verification OTP sent to ${email}.`,
+            info: `Verification OTP sent to ${email}.`,
           };
         }
         return { ok: false, error: formatAuthError(pwErr) };
