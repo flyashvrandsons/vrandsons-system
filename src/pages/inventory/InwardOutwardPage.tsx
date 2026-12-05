@@ -42,6 +42,36 @@ SET
   payment_modes = '["Credit / Pending", "Cash", "UPI", "Bank Transfer", "Cheque", "Aangadiyu", "Other"]'::jsonb
 WHERE id = 'settings_default';
 
+CREATE TABLE IF NOT EXISTS machines (
+    id TEXT PRIMARY KEY,
+    machine_code TEXT UNIQUE NOT NULL,
+    machine_name TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'Production Machine',
+    serial_number TEXT DEFAULT '',
+    manufacturer TEXT DEFAULT '',
+    purchase_date DATE NOT NULL,
+    purchase_cost NUMERIC NOT NULL DEFAULT 0,
+    installation_cost NUMERIC NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Maintenance', 'Inactive')),
+    remarks TEXT DEFAULT '',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS machinery_costs (
+    id TEXT PRIMARY KEY,
+    machine_id TEXT NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+    date DATE NOT NULL,
+    financial_year TEXT NOT NULL,
+    cost_category TEXT NOT NULL DEFAULT 'Maintenance',
+    description TEXT NOT NULL,
+    vendor_name TEXT DEFAULT '',
+    amount NUMERIC NOT NULL,
+    payment_mode TEXT NOT NULL DEFAULT 'Cash',
+    bill_number TEXT DEFAULT '',
+    remarks TEXT DEFAULT '',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS drivers (
     id TEXT PRIMARY KEY,
     driver_code TEXT UNIQUE NOT NULL,
@@ -116,11 +146,17 @@ CREATE TABLE IF NOT EXISTS trip_expenses (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
+ALTER TABLE machines ENABLE ROW LEVEL SECURITY;
+ALTER TABLE machinery_costs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE drivers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trip_expense_topics ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trip_entries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trip_expenses ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Public full access policy" ON machines;
+CREATE POLICY "Public full access policy" ON machines FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Public full access policy" ON machinery_costs;
+CREATE POLICY "Public full access policy" ON machinery_costs FOR ALL USING (true) WITH CHECK (true);
 DROP POLICY IF EXISTS "Public full access policy" ON drivers;
 CREATE POLICY "Public full access policy" ON drivers FOR ALL USING (true) WITH CHECK (true);
 DROP POLICY IF EXISTS "Public full access policy" ON trip_expense_topics;
@@ -759,11 +795,46 @@ export const InwardOutwardPage: React.FC = () => {
         }
         maxWidth="5xl"
       >
-        <form onSubmit={handleSave} className="space-y-3">
+        <form onSubmit={handleSave} className="space-y-2">
+          {!tripsSchemaReady && (
+            <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-amber-950 font-semibold">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>
+                  1-Time DB Setup Baaki Hai (`drivers` / `trip_entries` tables missing) — Copy karke Supabase SQL Editor me Run karein:
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleCopySql}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#00254f] text-white font-bold"
+                >
+                  {sqlCopied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3 text-[#fe7702]" />}
+                  {sqlCopied ? 'Copied!' : 'Copy SQL'}
+                </button>
+                <a
+                  href="https://supabase.com/dashboard/project/fvwhtzxqsnkvlskewwfo/sql/new"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-2.5 py-1 rounded-lg bg-[#fe7702] text-white font-bold"
+                >
+                  Open SQL Editor
+                </a>
+                <button
+                  type="button"
+                  onClick={() => void refreshFromDatabase(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 font-bold"
+                >
+                  <RefreshCw className="w-3 h-3" /> Verify Sync
+                </button>
+              </div>
+            </div>
+          )}
           {/* Top Two-Column Split matching desktop ERP screenshot: Left Form + Right Trip Expenses Table */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
             {/* LEFT 8 COLS */}
-            <div className="lg:col-span-8 space-y-2.5">
+            <div className="lg:col-span-8 space-y-2">
               {/* Row 1: Book No, Trip No, Inward Slip No, Gadi Num, Driver Name */}
               <div className="grid grid-cols-2 sm:grid-cols-12 gap-2 p-2.5 rounded-xl bg-[#eff4fa]/70 border border-slate-200">
                 <div className="sm:col-span-2">
