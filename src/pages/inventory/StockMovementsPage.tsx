@@ -43,7 +43,7 @@ export const StockMovementsPage: React.FC = () => {
       key: 'prev',
       header: 'Previous Stock',
       align: 'right',
-      render: (r) => `${formatNumber(r.previousStock)} ${r.itemType === 'RawMaterial' ? 'KG' : 'PCS'}`,
+      render: (r) => `${formatNumber(r.previousStock, 2)} ${r.unit}`,
     },
     {
       key: 'added',
@@ -51,7 +51,7 @@ export const StockMovementsPage: React.FC = () => {
       align: 'right',
       render: (r) => (
         <span className="text-emerald-700 font-semibold">
-          {r.added > 0 ? `+${formatNumber(r.added)} ${r.itemType === 'RawMaterial' ? 'KG' : 'PCS'}` : '—'}
+          {r.added > 0 ? `+${formatNumber(r.added, 2)} ${r.unit}` : '—'}
         </span>
       ),
     },
@@ -61,7 +61,7 @@ export const StockMovementsPage: React.FC = () => {
       align: 'right',
       render: (r) => (
         <span className="text-rose-600 font-semibold">
-          {r.deducted > 0 ? `-${formatNumber(r.deducted)} ${r.itemType === 'RawMaterial' ? 'KG' : 'PCS'}` : '—'}
+          {r.deducted > 0 ? `-${formatNumber(r.deducted, 2)} ${r.unit}` : '—'}
         </span>
       ),
     },
@@ -71,7 +71,7 @@ export const StockMovementsPage: React.FC = () => {
       align: 'right',
       render: (r) => (
         <span className="font-bold text-slate-900">
-          {formatNumber(r.currentStock)} {r.itemType === 'RawMaterial' ? 'KG' : 'PCS'}
+          {formatNumber(r.currentStock, 2)} {r.unit}
         </span>
       ),
     },

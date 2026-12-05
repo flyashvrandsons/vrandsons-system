@@ -550,7 +550,7 @@ export function getStockMovementHistory(state: ERPState): StockMovementRow[] {
       date: tr.inwardDate,
       order: 1,
       referenceNumber: `Trip ${tr.bookNo}/${String(tr.tripNo).padStart(3, '0')}`,
-      movementType: isFromSelf ? 'Finished Product Outward' : 'Raw Material Inward',
+      movementType: isFromSelf && !isToSelf ? 'Finished Product Outward' : 'Raw Material Inward',
       itemType: 'Product',
       itemId: tr.itemId,
       itemName: tr.itemName || 'Item',
