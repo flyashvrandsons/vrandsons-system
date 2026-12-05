@@ -8,6 +8,7 @@ import {
   setStayLoggedInPreference,
   supabase,
 } from '../lib/supabase';
+import { isAuthorizedLoginEmail } from '../config/allowedUsers';
 
 export type AuthFlow = 'signin' | 'signup' | 'recovery';
 export type SupabaseOtpType = 'email' | 'signup' | 'recovery';
@@ -34,6 +35,7 @@ interface AuthContextValue {
   pendingOtp: PendingOtpState | null;
   stayLoggedIn: boolean;
   setStayLoggedIn: (stay: boolean) => void;
+  checkAuthorizedEmail: (email: string) => Promise<AuthActionResult>;
   loginWithPasswordAndOtp: (
     email: string,
     password: string,
@@ -170,11 +172,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setStayLoggedInPreference(stay);
   }, []);
 
+  const checkAuthorizedEmail = useCallback(async (emailRaw: string): Promise<AuthActionResult> => {
+    const email = emailRaw.trim().toLowerCase();
+    if (!email || !email.includes('@')) {
+      return { ok: false, error: 'Please enter a valid Email ID.' };
+    }
+    if (!isAuthorizedLoginEmail(email)) {
+      return { ok: false, error: 'This Email ID is not authorized for access.' };
+    }
+    return { ok: true };
+  }, []);
+
   const loginWithPasswordAndOtp = useCallback(
     async (emailRaw: string, password: string, stay: boolean): Promise<AuthActionResult> => {
       const email = emailRaw.trim().toLowerCase();
       if (!email || !password) {
         return { ok: false, error: 'Please enter both Email ID and Password.' };
+      }
+      if (!isAuthorizedLoginEmail(email)) {
+        return { ok: false, error: 'This Email ID is not authorized for access.' };
       }
 
       // Clear any previous OTP-verified flag so Step 2 cannot be bypassed by refreshing
@@ -444,6 +460,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         pendingOtp,
         stayLoggedIn,
         setStayLoggedIn,
+        checkAuthorizedEmail,
         loginWithPasswordAndOtp,
         signUpWithEmailPassword,
         sendRecoveryOtp,

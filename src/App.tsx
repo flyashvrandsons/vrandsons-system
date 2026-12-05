@@ -32,10 +32,10 @@ const AuthGate: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#00254f] flex flex-col items-center justify-center text-white gap-3">
-        <div className="w-10 h-10 rounded-full border-3 border-white/25 border-t-[#fe7702] animate-spin" />
-        <p className="text-xs font-semibold tracking-wider uppercase text-blue-100">
-          Loading ERP Session...
+      <div className="min-h-screen bg-white flex flex-col items-center justify-center text-[#00254f] gap-3">
+        <div className="w-10 h-10 rounded-full border-3 border-slate-200 border-t-[#fe7702] animate-spin" />
+        <p className="text-xs font-semibold tracking-wider uppercase text-slate-500">
+          Loading...
         </p>
       </div>
     );
