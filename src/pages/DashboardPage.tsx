@@ -493,7 +493,7 @@ export const DashboardPage: React.FC = () => {
                   <p className="text-slate-500">{state.parties.find((p) => p.id === o.partyId)?.partyName}</p>
                 </div>
                 <div className="text-right">
-                  <p className="font-bold text-blue-700">{formatNumber(o.quantity)} PCS</p>
+                  <p className="font-bold text-blue-700">{formatNumber(o.quantity, 2)} {o.unit}</p>
                   <p className="text-slate-400">{formatDate(o.date)}</p>
                 </div>
               </div>
