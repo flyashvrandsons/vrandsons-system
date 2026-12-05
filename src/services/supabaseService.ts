@@ -773,97 +773,111 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
 }
 
 // --------------------------------------------------------------------------
-// UPSERT / SAVE HELPERS WITH EXPLICIT ERROR CHECKING
+// UPSERT / SAVE HELPERS WITH EXPLICIT ERROR CHECKING & FIFO WRITE SERIALIZATION
 // --------------------------------------------------------------------------
 
-export async function upsertCompanyInSupabase(company: Company): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  try {
-    const { error } = await supabase.from('companies').upsert({
-      id: company.id,
-      company_code: company.companyCode,
-      name: company.name,
-      gstin: company.gstin || '',
-      pan: (company as any).pan || '',
-      address: company.address || '',
-      city: company.city || '',
-      state: company.state || 'Gujarat',
-      pin_code: company.pinCode || '',
-      phone: company.phone || '',
-      email: company.email || '',
-    });
-    if (error) {
-      reportError('Save company', error);
-      return false;
-    }
-    return true;
-  } catch (e) {
-    reportError('Save company', e);
-    return false;
-  }
+let dbWriteChain: Promise<unknown> = Promise.resolve();
+
+function queueDbWrite<T>(task: () => Promise<T>): Promise<T> {
+  const run = dbWriteChain.then(task, task);
+  dbWriteChain = run.catch(() => {});
+  return run;
 }
 
-export async function upsertPartyInSupabase(party: Party): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  try {
-    const cleanRemarks = (party.remarks || '').replace(/\s*\[SELF_PARTY\]/g, '').trim();
-    const baseRow = {
-      id: party.id,
-      party_code: party.partyCode,
-      name: party.partyName,
-      contact_person: party.contactPerson || '',
-      mobile: party.mobile || '',
-      alternate_mobile: party.alternateMobile || '',
-      email: party.email || '',
-      gstin: party.gstNumber || '',
-      party_type: party.type === 'Customer' ? 'CUSTOMER' : party.type === 'Supplier' ? 'SUPPLIER' : 'BOTH',
-      company_id: party.companyId || null,
-      city: party.city || '',
-      state: party.state || 'Gujarat',
-      pin_code: party.pinCode || '',
-      remarks: party.isSelf ? `${cleanRemarks} [SELF_PARTY]`.trim() : cleanRemarks,
-    };
-    let { error } = await supabase.from('parties').upsert({
-      ...baseRow,
-      is_self: Boolean(party.isSelf),
-    });
-    if (error && String(error.message || '').toLowerCase().includes('is_self')) {
-      const retry = await supabase.from('parties').upsert(baseRow);
-      error = retry.error;
-    }
-    if (error) {
-      reportError('Save party', error);
+export function upsertCompanyInSupabase(company: Company): Promise<boolean> {
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const { error } = await supabase.from('companies').upsert({
+        id: company.id,
+        company_code: company.companyCode,
+        name: company.name,
+        gstin: company.gstin || '',
+        pan: (company as any).pan || '',
+        address: company.address || '',
+        city: company.city || '',
+        state: company.state || 'Gujarat',
+        pin_code: company.pinCode || '',
+        phone: company.phone || '',
+        email: company.email || '',
+      });
+      if (error) {
+        reportError('Save company', error);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      reportError('Save company', e);
       return false;
     }
-    return true;
-  } catch (e) {
-    reportError('Save party', e);
-    return false;
-  }
+  });
 }
 
-export async function upsertPartyAddressInSupabase(addr: PartyAddress): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  try {
-    const { error } = await supabase.from('party_addresses').upsert({
-      id: addr.id,
-      party_id: addr.partyId,
-      label: addr.addressName || 'Site / Office',
-      address_line: addr.fullAddress,
-      city: addr.city || '',
-      state: addr.state || 'Gujarat',
-      pin_code: addr.pinCode || '',
-      is_default: Boolean(addr.isDefault),
-    });
-    if (error) {
-      reportError('Save address', error);
+export function upsertPartyInSupabase(party: Party): Promise<boolean> {
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const cleanRemarks = (party.remarks || '').replace(/\s*\[SELF_PARTY\]/g, '').trim();
+      const baseRow = {
+        id: party.id,
+        party_code: party.partyCode,
+        name: party.partyName,
+        contact_person: party.contactPerson || '',
+        mobile: party.mobile || '',
+        alternate_mobile: party.alternateMobile || '',
+        email: party.email || '',
+        gstin: party.gstNumber || '',
+        party_type: party.type === 'Customer' ? 'CUSTOMER' : party.type === 'Supplier' ? 'SUPPLIER' : 'BOTH',
+        company_id: party.companyId || null,
+        city: party.city || '',
+        state: party.state || 'Gujarat',
+        pin_code: party.pinCode || '',
+        remarks: party.isSelf ? `${cleanRemarks} [SELF_PARTY]`.trim() : cleanRemarks,
+      };
+      let { error } = await supabase.from('parties').upsert({
+        ...baseRow,
+        is_self: Boolean(party.isSelf),
+      });
+      if (error && String(error.message || '').toLowerCase().includes('is_self')) {
+        const retry = await supabase.from('parties').upsert(baseRow);
+        error = retry.error;
+      }
+      if (error) {
+        reportError('Save party', error);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      reportError('Save party', e);
       return false;
     }
-    return true;
-  } catch (e) {
-    reportError('Save address', e);
-    return false;
-  }
+  });
+}
+
+export function upsertPartyAddressInSupabase(addr: PartyAddress): Promise<boolean> {
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const { error } = await supabase.from('party_addresses').upsert({
+        id: addr.id,
+        party_id: addr.partyId,
+        label: addr.addressName || 'Site / Office',
+        address_line: addr.fullAddress,
+        city: addr.city || '',
+        state: addr.state || 'Gujarat',
+        pin_code: addr.pinCode || '',
+        is_default: Boolean(addr.isDefault),
+      });
+      if (error) {
+        reportError('Save address', error);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      reportError('Save address', e);
+      return false;
+    }
+  });
 }
 
 export async function upsertRawMaterialInSupabase(rm: RawMaterial): Promise<boolean> {
@@ -892,546 +906,576 @@ export async function upsertRawMaterialInSupabase(rm: RawMaterial): Promise<bool
   }
 }
 
-export async function upsertProductInSupabase(product: Product): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  try {
-    const { error } = await supabase.from('products').upsert({
-      id: product.id,
-      code: product.code,
-      name: product.name,
-      default_unit: product.unit || 'PCS',
-      opening_stock: product.openingStock || 0,
-      min_stock: product.minStock || 0,
-      standard_sales_rate: product.defaultSellingRate || 0,
-      is_active: product.status === 'Active',
-      remarks: product.description || '',
-    });
-    if (error) {
-      reportError('Save product', error);
+export function upsertProductInSupabase(product: Product): Promise<boolean> {
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const { error } = await supabase.from('products').upsert({
+        id: product.id,
+        code: product.code,
+        name: product.name,
+        default_unit: product.unit || 'PCS',
+        opening_stock: product.openingStock || 0,
+        min_stock: product.minStock || 0,
+        standard_sales_rate: product.defaultSellingRate || 0,
+        is_active: product.status === 'Active',
+        remarks: product.description || '',
+      });
+      if (error) {
+        reportError('Save product', error);
+        return false;
+      }
+      // Mirror unified item silently to raw_materials table as well to satisfy legacy FK if present
+      await supabase.from('raw_materials').upsert({
+        id: product.id,
+        code: `ITM-${product.code}`,
+        name: product.name,
+        category: product.category || 'Unified Item',
+        default_unit: product.unit === 'KG' || product.unit === 'TON' ? product.unit : 'TON',
+        opening_stock_kg: 0,
+        min_stock_kg: 0,
+        standard_rate_per_kg: 0,
+        is_active: product.status === 'Active',
+        remarks: product.description || '',
+      });
+      return true;
+    } catch (e) {
+      reportError('Save product', e);
       return false;
     }
-    // Mirror unified item silently to raw_materials table as well to satisfy legacy FK if present
-    await supabase.from('raw_materials').upsert({
-      id: product.id,
-      code: `ITM-${product.code}`,
-      name: product.name,
-      category: product.category || 'Unified Item',
-      default_unit: product.unit === 'KG' || product.unit === 'TON' ? product.unit : 'TON',
-      opening_stock_kg: 0,
-      min_stock_kg: 0,
-      standard_rate_per_kg: 0,
-      is_active: product.status === 'Active',
-      remarks: product.description || '',
-    });
-    return true;
-  } catch (e) {
-    reportError('Save product', e);
-    return false;
-  }
+  });
 }
 
-export async function upsertVehicleInSupabase(v: Vehicle): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  try {
-    const { error } = await supabase.from('vehicles').upsert({
-      id: v.id,
-      vehicle_code: v.vehicleCode,
-      vehicle_number: v.vehicleNumber,
-      vehicle_type: v.type === 'Own' ? 'OWN' : 'MARKET',
-      capacity_tons: 0,
-      owner_name: v.owner || '',
-      is_active: v.status === 'Active',
-      remarks: v.remarks || '',
-    });
-    if (error) {
-      reportError('Save vehicle', error);
+export function upsertVehicleInSupabase(v: Vehicle): Promise<boolean> {
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const { error } = await supabase.from('vehicles').upsert({
+        id: v.id,
+        vehicle_code: v.vehicleCode,
+        vehicle_number: v.vehicleNumber,
+        vehicle_type: v.type === 'Own' ? 'OWN' : 'MARKET',
+        capacity_tons: 0,
+        owner_name: v.owner || '',
+        is_active: v.status === 'Active',
+        remarks: v.remarks || '',
+      });
+      if (error) {
+        reportError('Save vehicle', error);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      reportError('Save vehicle', e);
       return false;
     }
-    return true;
-  } catch (e) {
-    reportError('Save vehicle', e);
-    return false;
-  }
+  });
 }
 
-export async function upsertInwardAndBillInSupabase(
+export function upsertInwardAndBillInSupabase(
   inward: InwardTransaction,
   bill: PurchaseBill
 ): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  try {
-    const { error: inwErr } = await supabase.from('inward_transactions').upsert({
-      id: inward.id,
-      inward_number: inward.inwardNumber,
-      date: inward.date,
-      financial_year: inward.financialYear,
-      party_id: inward.partyId,
-      raw_material_id: inward.rawMaterialId,
-      quantity: inward.quantity,
-      unit: inward.unit,
-      normalized_kg: inward.normalizedKg,
-      purchase_rate: inward.purchaseRate,
-      rate_unit: inward.rateUnit,
-      gross_amount: inward.subtotal,
-      discount: inward.discount,
-      freight_charges: inward.freightCharges,
-      taxable_amount: bill.taxableAmount,
-      gst_mode: bill.gstMode,
-      tax_percent: inward.taxPercent,
-      cgst: bill.cgst,
-      sgst: bill.sgst,
-      igst: bill.igst,
-      total_amount: inward.finalAmount,
-      challan_number: inward.challanNumber || '',
-      vehicle_type: inward.vehicleType,
-      vehicle_id: inward.vehicleId || null,
-      vehicle_number: inward.vehicleNumber || '',
-      driver_name: inward.driverName || '',
-      factory_delivery_address: inward.factoryDeliveryAddress || '',
-      delivery_person: inward.deliveryPerson || '',
-      remarks: inward.remarks || '',
-    });
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const { error: inwErr } = await supabase.from('inward_transactions').upsert({
+        id: inward.id,
+        inward_number: inward.inwardNumber,
+        date: inward.date,
+        financial_year: inward.financialYear,
+        party_id: inward.partyId,
+        raw_material_id: inward.rawMaterialId,
+        quantity: inward.quantity,
+        unit: inward.unit,
+        normalized_kg: inward.normalizedKg,
+        purchase_rate: inward.purchaseRate,
+        rate_unit: inward.rateUnit,
+        gross_amount: inward.subtotal,
+        discount: inward.discount,
+        freight_charges: inward.freightCharges,
+        taxable_amount: bill.taxableAmount,
+        gst_mode: bill.gstMode,
+        tax_percent: inward.taxPercent,
+        cgst: bill.cgst,
+        sgst: bill.sgst,
+        igst: bill.igst,
+        total_amount: inward.finalAmount,
+        challan_number: inward.challanNumber || '',
+        vehicle_type: inward.vehicleType,
+        vehicle_id: inward.vehicleId || null,
+        vehicle_number: inward.vehicleNumber || '',
+        driver_name: inward.driverName || '',
+        factory_delivery_address: inward.factoryDeliveryAddress || '',
+        delivery_person: inward.deliveryPerson || '',
+        remarks: inward.remarks || '',
+      });
 
-    if (inwErr) {
-      reportError('Save inward transaction', inwErr);
+      if (inwErr) {
+        reportError('Save inward transaction', inwErr);
+        return false;
+      }
+
+      const { error: billErr } = await supabase.from('purchase_bills').upsert({
+        id: bill.id,
+        bill_number: bill.purchaseNumber,
+        inward_id: inward.id,
+        date: bill.date,
+        due_date: bill.dueDate,
+        financial_year: bill.financialYear,
+        party_id: bill.partyId,
+        gross_amount: bill.subtotal,
+        discount: bill.discount,
+        freight_charges: bill.freightCharges,
+        taxable_amount: bill.taxableAmount,
+        gst_mode: bill.gstMode,
+        tax_percent: bill.taxPercent,
+        cgst: bill.cgst,
+        sgst: bill.sgst,
+        igst: bill.igst,
+        total_amount: bill.finalAmount,
+        status: 'Unpaid',
+      });
+
+      if (billErr) {
+        reportError('Save purchase bill', billErr);
+        return false;
+      }
+
+      return true;
+    } catch (e) {
+      reportError('Save inward & bill', e);
       return false;
     }
-
-    const { error: billErr } = await supabase.from('purchase_bills').upsert({
-      id: bill.id,
-      bill_number: bill.purchaseNumber,
-      inward_id: inward.id,
-      date: bill.date,
-      due_date: bill.dueDate,
-      financial_year: bill.financialYear,
-      party_id: bill.partyId,
-      gross_amount: bill.subtotal,
-      discount: bill.discount,
-      freight_charges: bill.freightCharges,
-      taxable_amount: bill.taxableAmount,
-      gst_mode: bill.gstMode,
-      tax_percent: bill.taxPercent,
-      cgst: bill.cgst,
-      sgst: bill.sgst,
-      igst: bill.igst,
-      total_amount: bill.finalAmount,
-      status: 'Unpaid',
-    });
-
-    if (billErr) {
-      reportError('Save purchase bill', billErr);
-      return false;
-    }
-
-    return true;
-  } catch (e) {
-    reportError('Save inward & bill', e);
-    return false;
-  }
+  });
 }
 
-export async function upsertProductionInSupabase(p: ProductionTransaction): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  try {
-    const { error } = await supabase.from('production_transactions').upsert({
-      id: p.id,
-      batch_number: p.batchNumber,
-      date: p.date,
-      financial_year: p.financialYear,
-      raw_material_id: p.rawMaterialId || null,
-      raw_material_consumed: p.rawMaterialConsumed || 0,
-      consumption_unit: p.consumptionUnit || 'TON',
-      normalized_consumed_kg: p.normalizedConsumedKg || 0,
-      product_id: p.productId,
-      total_manufactured: p.totalManufactured,
-      net_good_bricks: p.netGoodBricks,
-      damaged_rejected: p.damagedRejected,
-      remarks: p.remarks || '',
-    });
-    if (error) {
-      reportError('Save production batch', error);
+export function upsertProductionInSupabase(p: ProductionTransaction): Promise<boolean> {
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const { error } = await supabase.from('production_transactions').upsert({
+        id: p.id,
+        batch_number: p.batchNumber,
+        date: p.date,
+        financial_year: p.financialYear,
+        raw_material_id: p.rawMaterialId || null,
+        raw_material_consumed: p.rawMaterialConsumed || 0,
+        consumption_unit: p.consumptionUnit || 'TON',
+        normalized_consumed_kg: p.normalizedConsumedKg || 0,
+        product_id: p.productId,
+        total_manufactured: p.totalManufactured,
+        net_good_bricks: p.netGoodBricks,
+        damaged_rejected: p.damagedRejected,
+        remarks: p.remarks || '',
+      });
+      if (error) {
+        reportError('Save production batch', error);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      reportError('Save production batch', e);
       return false;
     }
-    return true;
-  } catch (e) {
-    reportError('Save production batch', e);
-    return false;
-  }
+  });
 }
 
-export async function upsertOutwardAndInvoiceInSupabase(
+export function upsertOutwardAndInvoiceInSupabase(
   outward: OutwardTransaction,
   invoice: SalesInvoice
 ): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  try {
-    const { error: outErr } = await supabase.from('outward_transactions').upsert({
-      id: outward.id,
-      dispatch_number: outward.outwardNumber,
-      date: outward.date,
-      financial_year: outward.financialYear,
-      party_id: outward.partyId,
-      delivery_address_id: outward.deliveryAddressId || null,
-      product_id: outward.productId,
-      quantity: outward.quantity,
-      unit: outward.unit,
-      selling_rate: outward.sellingRate,
-      rate_unit: outward.rateUnit,
-      gross_amount: outward.subtotal,
-      discount: outward.discount,
-      additional_charges: outward.additionalCharges,
-      taxable_amount: invoice.taxableAmount,
-      gst_mode: invoice.gstMode,
-      tax_percent: outward.taxPercent,
-      cgst: invoice.cgst,
-      sgst: invoice.sgst,
-      igst: invoice.igst,
-      total_amount: outward.finalAmount,
-      challan_number: outward.challanNumber || '',
-      vehicle_type: outward.vehicleType,
-      vehicle_id: outward.vehicleId || null,
-      vehicle_number: outward.vehicleNumber || '',
-      driver_name: outward.driverName || '',
-      delivery_person: outward.deliveryPerson || '',
-      remarks: outward.remarks || '',
-    });
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const { error: outErr } = await supabase.from('outward_transactions').upsert({
+        id: outward.id,
+        dispatch_number: outward.outwardNumber,
+        date: outward.date,
+        financial_year: outward.financialYear,
+        party_id: outward.partyId,
+        delivery_address_id: outward.deliveryAddressId || null,
+        product_id: outward.productId,
+        quantity: outward.quantity,
+        unit: outward.unit,
+        selling_rate: outward.sellingRate,
+        rate_unit: outward.rateUnit,
+        gross_amount: outward.subtotal,
+        discount: outward.discount,
+        additional_charges: outward.additionalCharges,
+        taxable_amount: invoice.taxableAmount,
+        gst_mode: invoice.gstMode,
+        tax_percent: outward.taxPercent,
+        cgst: invoice.cgst,
+        sgst: invoice.sgst,
+        igst: invoice.igst,
+        total_amount: outward.finalAmount,
+        challan_number: outward.challanNumber || '',
+        vehicle_type: outward.vehicleType,
+        vehicle_id: outward.vehicleId || null,
+        vehicle_number: outward.vehicleNumber || '',
+        driver_name: outward.driverName || '',
+        delivery_person: outward.deliveryPerson || '',
+        remarks: outward.remarks || '',
+      });
 
-    if (outErr) {
-      reportError('Save outward dispatch', outErr);
-      return false;
-    }
-
-    const { error: invErr } = await supabase.from('sales_invoices').upsert({
-      id: invoice.id,
-      invoice_number: invoice.invoiceNumber,
-      outward_id: outward.id,
-      date: invoice.date,
-      due_date: invoice.dueDate,
-      financial_year: invoice.financialYear,
-      party_id: invoice.partyId,
-      delivery_address_id: invoice.deliveryAddressId || null,
-      gross_amount: invoice.subtotal,
-      discount: invoice.discount,
-      additional_charges: invoice.additionalCharges,
-      taxable_amount: invoice.taxableAmount,
-      gst_mode: invoice.gstMode,
-      tax_percent: invoice.taxPercent,
-      cgst: invoice.cgst,
-      sgst: invoice.sgst,
-      igst: invoice.igst,
-      total_amount: invoice.finalAmount,
-      status: 'Unpaid',
-    });
-
-    if (invErr) {
-      reportError('Save sales invoice', invErr);
-      return false;
-    }
-
-    return true;
-  } catch (e) {
-    reportError('Save outward & invoice', e);
-    return false;
-  }
-}
-
-export async function upsertCustomerPaymentInSupabase(cp: CustomerPayment): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  try {
-    const { error } = await supabase.from('customer_payments').upsert({
-      id: cp.id,
-      receipt_number: cp.receiptNumber,
-      date: cp.date,
-      financial_year: cp.financialYear,
-      party_id: cp.partyId,
-      amount: cp.amount,
-      payment_mode: cp.paymentMode,
-      reference_number: cp.referenceNumber || '',
-      notes: cp.remarks || '',
-      allocations: cp.allocations || [],
-    });
-    if (error) {
-      reportError('Save customer receipt', error);
-      return false;
-    }
-    return true;
-  } catch (e) {
-    reportError('Save customer receipt', e);
-    return false;
-  }
-}
-
-export async function upsertSupplierPaymentInSupabase(sp: SupplierPayment): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  try {
-    const { error } = await supabase.from('supplier_payments').upsert({
-      id: sp.id,
-      payment_number: sp.paymentNumber,
-      date: sp.date,
-      financial_year: sp.financialYear,
-      party_id: sp.partyId,
-      amount: sp.amount,
-      payment_mode: sp.paymentMode,
-      reference_number: sp.referenceNumber || '',
-      notes: sp.remarks || '',
-      allocations: sp.allocations || [],
-    });
-    if (error) {
-      reportError('Save supplier payment', error);
-      return false;
-    }
-    return true;
-  } catch (e) {
-    reportError('Save supplier payment', e);
-    return false;
-  }
-}
-
-export async function upsertVehicleExpenseInSupabase(ve: VehicleExpense): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  try {
-    const { dbCategory, vendorTag } = mapExpenseCategoryToDb(ve.category);
-    const { error } = await supabase.from('vehicle_expenses').upsert({
-      id: ve.id,
-      vehicle_id: ve.vehicleId,
-      date: ve.date,
-      financial_year: ve.financialYear,
-      expense_category: dbCategory,
-      amount: ve.amount,
-      vendor_name: vendorTag,
-      remarks: ve.remarks || ve.description || '',
-    });
-    if (error) {
-      reportError('Save vehicle expense', error);
-      return false;
-    }
-    return true;
-  } catch (e) {
-    reportError('Save vehicle expense', e);
-    return false;
-  }
-}
-
-export async function upsertMachineInSupabase(machine: Machine): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  try {
-    const { error } = await supabase.from('machines').upsert({
-      id: machine.id,
-      machine_code: machine.machineCode,
-      machine_name: machine.machineName,
-      category: machine.category || 'Production Machine',
-      serial_number: machine.serialNumber || '',
-      manufacturer: machine.manufacturer || '',
-      purchase_date: machine.purchaseDate,
-      purchase_cost: Number(machine.purchaseCost || 0),
-      installation_cost: Number(machine.installationCost || 0),
-      status: machine.status || 'Active',
-      remarks: machine.remarks || '',
-    });
-    if (error) {
-      reportError('Save machine', error);
-      return false;
-    }
-    return true;
-  } catch (e) {
-    reportError('Save machine', e);
-    return false;
-  }
-}
-
-export async function upsertMachineryCostInSupabase(mc: MachineryCost): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  try {
-    const { error } = await supabase.from('machinery_costs').upsert({
-      id: mc.id,
-      machine_id: mc.machineId,
-      date: mc.date,
-      financial_year: mc.financialYear,
-      cost_category: mc.category,
-      description: mc.description,
-      vendor_name: mc.vendorName || '',
-      amount: Number(mc.amount || 0),
-      payment_mode: mc.paymentMode || 'Cash',
-      bill_number: mc.billNumber || '',
-      remarks: mc.remarks || '',
-    });
-    if (error) {
-      reportError('Save machinery cost', error);
-      return false;
-    }
-    return true;
-  } catch (e) {
-    reportError('Save machinery cost', e);
-    return false;
-  }
-}
-
-export async function upsertDriverInSupabase(driver: Driver): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  try {
-    const { error } = await supabase.from('drivers').upsert({
-      id: driver.id,
-      driver_code: driver.driverCode,
-      name: driver.name,
-      mobile: driver.mobile || '',
-      license_number: driver.licenseNumber || '',
-      status: driver.status || 'Active',
-      remarks: driver.remarks || '',
-    });
-    if (error) {
-      reportError('Save driver', error);
-      return false;
-    }
-    return true;
-  } catch (e) {
-    reportError('Save driver', e);
-    return false;
-  }
-}
-
-export async function upsertTripExpenseTopicInSupabase(topic: TripExpenseTopic): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  try {
-    const { error } = await supabase.from('trip_expense_topics').upsert({
-      id: topic.id,
-      name: topic.name,
-    });
-    if (error) {
-      reportError('Save expense topic', error);
-      return false;
-    }
-    return true;
-  } catch (e) {
-    reportError('Save expense topic', e);
-    return false;
-  }
-}
-
-export async function upsertTripEntryInSupabase(trip: TripEntry): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  try {
-    const { error: tripErr } = await supabase.from('trip_entries').upsert({
-      id: trip.id,
-      book_no: trip.bookNo,
-      trip_no: trip.tripNo,
-      inward_slip_no: trip.inwardSlipNo || '',
-      outward_slip_no: trip.outwardSlipNo || '',
-      vehicle_id: trip.vehicleId || null,
-      vehicle_number: trip.vehicleNumber || '',
-      driver_id: trip.driverId || null,
-      driver_name: trip.driverName || '',
-      supplier_party_id: trip.supplierPartyId || null,
-      inward_date: trip.inwardDate,
-      item_id: trip.itemId,
-      item_name: trip.itemName,
-      unit: trip.unit,
-      quantity: Number(trip.quantity || 0),
-      inward_rate: Number(trip.inwardRate || 0),
-      loading_charges: Number(trip.loadingCharges || 0),
-      inward_total: Number(trip.inwardTotal || 0),
-      inward_payment_mode: trip.inwardPaymentMode || 'Credit / Pending',
-      customer_party_id: trip.customerPartyId || null,
-      outward_date: trip.outwardDate,
-      outward_rate: Number(trip.outwardRate || 0),
-      outward_total: Number(trip.outwardTotal || 0),
-      outward_payment_mode: trip.outwardPaymentMode || 'Credit / Pending',
-      outward_remarks: trip.outwardRemarks || '',
-      total_expense: Number(trip.totalExpense || 0),
-      purchase_bill_id: trip.purchaseBillId || '',
-      inward_tx_id: trip.inwardTxId || '',
-      sales_invoice_id: trip.salesInvoiceId || '',
-      outward_tx_id: trip.outwardTxId || '',
-    });
-    if (tripErr) {
-      reportError('Save trip entry', tripErr);
-      return false;
-    }
-
-    // Replace trip expenses atomically for this trip
-    const { error: delExpErr } = await supabase.from('trip_expenses').delete().eq('trip_id', trip.id);
-    if (delExpErr) {
-      reportError('Reset trip expenses', delExpErr);
-      return false;
-    }
-
-    if (trip.expenses && trip.expenses.length > 0) {
-      const { error: insExpErr } = await supabase.from('trip_expenses').insert(
-        trip.expenses.map((ex, idx) => ({
-          id: ex.id,
-          trip_id: trip.id,
-          line_no: ex.lineNo || idx + 1,
-          expense_topic: ex.expenseTopic,
-          amount: Number(ex.amount || 0),
-          remark: ex.remark || '',
-          party_id: ex.partyId || null,
-          payment_mode: ex.paymentMode || 'Cash',
-        }))
-      );
-      if (insExpErr) {
-        reportError('Save trip expenses', insExpErr);
+      if (outErr) {
+        reportError('Save outward dispatch', outErr);
         return false;
       }
-    }
-    return true;
-  } catch (e) {
-    reportError('Save trip entry', e);
-    return false;
-  }
-}
 
-export async function upsertAdjustmentInSupabase(adj: AdjustmentNote): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  try {
-    const { error } = await supabase.from('adjustment_notes').upsert({
-      id: adj.id,
-      adjustment_number: adj.adjustmentNumber,
-      date: adj.date,
-      financial_year: adj.financialYear,
-      party_id: adj.partyId,
-      adjustment_type: adj.type,
-      ledger_type: adj.referenceType === 'Purchase Bill' ? 'Payable' : 'Receivable',
-      amount: adj.amount,
-      reason: adj.reason,
-    });
-    if (error) {
-      reportError('Save adjustment note', error);
+      const { error: invErr } = await supabase.from('sales_invoices').upsert({
+        id: invoice.id,
+        invoice_number: invoice.invoiceNumber,
+        outward_id: outward.id,
+        date: invoice.date,
+        due_date: invoice.dueDate,
+        financial_year: invoice.financialYear,
+        party_id: invoice.partyId,
+        delivery_address_id: invoice.deliveryAddressId || null,
+        gross_amount: invoice.subtotal,
+        discount: invoice.discount,
+        additional_charges: invoice.additionalCharges,
+        taxable_amount: invoice.taxableAmount,
+        gst_mode: invoice.gstMode,
+        tax_percent: invoice.taxPercent,
+        cgst: invoice.cgst,
+        sgst: invoice.sgst,
+        igst: invoice.igst,
+        total_amount: invoice.finalAmount,
+        status: 'Unpaid',
+      });
+
+      if (invErr) {
+        reportError('Save sales invoice', invErr);
+        return false;
+      }
+
+      return true;
+    } catch (e) {
+      reportError('Save outward & invoice', e);
       return false;
     }
-    return true;
-  } catch (e) {
-    reportError('Save adjustment note', e);
-    return false;
-  }
+  });
 }
 
-export async function upsertStockAdjustmentInSupabase(
+export function upsertCustomerPaymentInSupabase(cp: CustomerPayment): Promise<boolean> {
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const { error } = await supabase.from('customer_payments').upsert({
+        id: cp.id,
+        receipt_number: cp.receiptNumber,
+        date: cp.date,
+        financial_year: cp.financialYear,
+        party_id: cp.partyId,
+        amount: cp.amount,
+        payment_mode: cp.paymentMode,
+        reference_number: cp.referenceNumber || '',
+        notes: cp.remarks || '',
+        allocations: cp.allocations || [],
+      });
+      if (error) {
+        reportError('Save customer receipt', error);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      reportError('Save customer receipt', e);
+      return false;
+    }
+  });
+}
+
+export function upsertSupplierPaymentInSupabase(sp: SupplierPayment): Promise<boolean> {
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const { error } = await supabase.from('supplier_payments').upsert({
+        id: sp.id,
+        payment_number: sp.paymentNumber,
+        date: sp.date,
+        financial_year: sp.financialYear,
+        party_id: sp.partyId,
+        amount: sp.amount,
+        payment_mode: sp.paymentMode,
+        reference_number: sp.referenceNumber || '',
+        notes: sp.remarks || '',
+        allocations: sp.allocations || [],
+      });
+      if (error) {
+        reportError('Save supplier payment', error);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      reportError('Save supplier payment', e);
+      return false;
+    }
+  });
+}
+
+export function upsertVehicleExpenseInSupabase(ve: VehicleExpense): Promise<boolean> {
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const { dbCategory, vendorTag } = mapExpenseCategoryToDb(ve.category);
+      const { error } = await supabase.from('vehicle_expenses').upsert({
+        id: ve.id,
+        vehicle_id: ve.vehicleId,
+        date: ve.date,
+        financial_year: ve.financialYear,
+        expense_category: dbCategory,
+        amount: ve.amount,
+        vendor_name: vendorTag,
+        remarks: ve.remarks || ve.description || '',
+      });
+      if (error) {
+        reportError('Save vehicle expense', error);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      reportError('Save vehicle expense', e);
+      return false;
+    }
+  });
+}
+
+export function upsertMachineInSupabase(machine: Machine): Promise<boolean> {
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const { error } = await supabase.from('machines').upsert({
+        id: machine.id,
+        machine_code: machine.machineCode,
+        machine_name: machine.machineName,
+        category: machine.category || 'Production Machine',
+        serial_number: machine.serialNumber || '',
+        manufacturer: machine.manufacturer || '',
+        purchase_date: machine.purchaseDate,
+        purchase_cost: Number(machine.purchaseCost || 0),
+        installation_cost: Number(machine.installationCost || 0),
+        status: machine.status || 'Active',
+        remarks: machine.remarks || '',
+      });
+      if (error) {
+        reportError('Save machine', error);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      reportError('Save machine', e);
+      return false;
+    }
+  });
+}
+
+export function upsertMachineryCostInSupabase(mc: MachineryCost): Promise<boolean> {
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const { error } = await supabase.from('machinery_costs').upsert({
+        id: mc.id,
+        machine_id: mc.machineId,
+        date: mc.date,
+        financial_year: mc.financialYear,
+        cost_category: mc.category,
+        description: mc.description,
+        vendor_name: mc.vendorName || '',
+        amount: Number(mc.amount || 0),
+        payment_mode: mc.paymentMode || 'Cash',
+        bill_number: mc.billNumber || '',
+        remarks: mc.remarks || '',
+      });
+      if (error) {
+        reportError('Save machinery cost', error);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      reportError('Save machinery cost', e);
+      return false;
+    }
+  });
+}
+
+export function upsertDriverInSupabase(driver: Driver): Promise<boolean> {
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const { error } = await supabase.from('drivers').upsert({
+        id: driver.id,
+        driver_code: driver.driverCode,
+        name: driver.name,
+        mobile: driver.mobile || '',
+        license_number: driver.licenseNumber || '',
+        status: driver.status || 'Active',
+        remarks: driver.remarks || '',
+      });
+      if (error) {
+        reportError('Save driver', error);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      reportError('Save driver', e);
+      return false;
+    }
+  });
+}
+
+export function upsertTripExpenseTopicInSupabase(topic: TripExpenseTopic): Promise<boolean> {
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const { error } = await supabase.from('trip_expense_topics').upsert({
+        id: topic.id,
+        name: topic.name,
+      });
+      if (error) {
+        reportError('Save expense topic', error);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      reportError('Save expense topic', e);
+      return false;
+    }
+  });
+}
+
+export function upsertTripEntryInSupabase(trip: TripEntry): Promise<boolean> {
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const { error: tripErr } = await supabase.from('trip_entries').upsert({
+        id: trip.id,
+        book_no: trip.bookNo,
+        trip_no: trip.tripNo,
+        inward_slip_no: trip.inwardSlipNo || '',
+        outward_slip_no: trip.outwardSlipNo || '',
+        vehicle_id: trip.vehicleId || null,
+        vehicle_number: trip.vehicleNumber || '',
+        driver_id: trip.driverId || null,
+        driver_name: trip.driverName || '',
+        supplier_party_id: trip.supplierPartyId || null,
+        inward_date: trip.inwardDate,
+        item_id: trip.itemId,
+        item_name: trip.itemName,
+        unit: trip.unit,
+        quantity: Number(trip.quantity || 0),
+        inward_rate: Number(trip.inwardRate || 0),
+        loading_charges: Number(trip.loadingCharges || 0),
+        inward_total: Number(trip.inwardTotal || 0),
+        inward_payment_mode: trip.inwardPaymentMode || 'Credit / Pending',
+        customer_party_id: trip.customerPartyId || null,
+        outward_date: trip.outwardDate,
+        outward_rate: Number(trip.outwardRate || 0),
+        outward_total: Number(trip.outwardTotal || 0),
+        outward_payment_mode: trip.outwardPaymentMode || 'Credit / Pending',
+        outward_remarks: trip.outwardRemarks || '',
+        total_expense: Number(trip.totalExpense || 0),
+        purchase_bill_id: trip.purchaseBillId || '',
+        inward_tx_id: trip.inwardTxId || '',
+        sales_invoice_id: trip.salesInvoiceId || '',
+        outward_tx_id: trip.outwardTxId || '',
+      });
+      if (tripErr) {
+        reportError('Save trip entry', tripErr);
+        return false;
+      }
+
+      // Replace trip expenses atomically for this trip
+      const { error: delExpErr } = await supabase.from('trip_expenses').delete().eq('trip_id', trip.id);
+      if (delExpErr) {
+        reportError('Reset trip expenses', delExpErr);
+        return false;
+      }
+
+      if (trip.expenses && trip.expenses.length > 0) {
+        const { error: insExpErr } = await supabase.from('trip_expenses').insert(
+          trip.expenses.map((ex, idx) => ({
+            id: ex.id,
+            trip_id: trip.id,
+            line_no: ex.lineNo || idx + 1,
+            expense_topic: ex.expenseTopic,
+            amount: Number(ex.amount || 0),
+            remark: ex.remark || '',
+            party_id: ex.partyId || null,
+            payment_mode: ex.paymentMode || 'Cash',
+          }))
+        );
+        if (insExpErr) {
+          reportError('Save trip expenses', insExpErr);
+          return false;
+        }
+      }
+      return true;
+    } catch (e) {
+      reportError('Save trip entry', e);
+      return false;
+    }
+  });
+}
+
+export function upsertAdjustmentInSupabase(adj: AdjustmentNote): Promise<boolean> {
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const { error } = await supabase.from('adjustment_notes').upsert({
+        id: adj.id,
+        adjustment_number: adj.adjustmentNumber,
+        date: adj.date,
+        financial_year: adj.financialYear,
+        party_id: adj.partyId,
+        adjustment_type: adj.type,
+        ledger_type: adj.referenceType === 'Purchase Bill' ? 'Payable' : 'Receivable',
+        amount: adj.amount,
+        reason: adj.reason,
+      });
+      if (error) {
+        reportError('Save adjustment note', error);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      reportError('Save adjustment note', e);
+      return false;
+    }
+  });
+}
+
+export function upsertStockAdjustmentInSupabase(
   sa: StockAdjustment,
   itemName: string
 ): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  try {
-    const { error } = await supabase.from('stock_adjustments').upsert({
-      id: sa.id,
-      adjustment_number: sa.adjustmentNumber,
-      date: sa.date,
-      item_type: sa.itemType,
-      item_id: sa.itemId,
-      item_name: itemName || sa.itemId,
-      direction: sa.direction === 'Add' ? 'Add' : 'Subtract',
-      quantity: sa.displayQty,
-      unit: sa.displayUnit,
-      quantity_normalized: sa.quantityNormalized,
-      reason: sa.remarks || '',
-    });
-    if (error) {
-      reportError('Save stock adjustment', error);
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const { error } = await supabase.from('stock_adjustments').upsert({
+        id: sa.id,
+        adjustment_number: sa.adjustmentNumber,
+        date: sa.date,
+        item_type: sa.itemType,
+        item_id: sa.itemId,
+        item_name: itemName || sa.itemId,
+        direction: sa.direction === 'Add' ? 'Add' : 'Subtract',
+        quantity: sa.displayQty,
+        unit: sa.displayUnit,
+        quantity_normalized: sa.quantityNormalized,
+        reason: sa.remarks || '',
+      });
+      if (error) {
+        reportError('Save stock adjustment', error);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      reportError('Save stock adjustment', e);
       return false;
     }
-    return true;
-  } catch (e) {
-    reportError('Save stock adjustment', e);
-    return false;
-  }
+  });
 }
 
 export async function upsertSettingsInSupabase(settings: BusinessSettings): Promise<boolean> {
@@ -1570,17 +1614,19 @@ export async function syncAllLocalStateToSupabase(localState: ERPState): Promise
 // --------------------------------------------------------------------------
 // HARD DELETE HELPERS FOR ADMIN SECURITY
 // --------------------------------------------------------------------------
-export async function deleteRecordFromSupabase(tableName: string, id: string): Promise<boolean> {
-  if (!isSupabaseConfigured) return true;
-  try {
-    const { error } = await supabase.from(tableName).delete().eq('id', id);
-    if (error) {
-      reportError(`Delete from ${tableName}`, error);
+export function deleteRecordFromSupabase(tableName: string, id: string): Promise<boolean> {
+  if (!isSupabaseConfigured) return Promise.resolve(true);
+  return queueDbWrite(async () => {
+    try {
+      const { error } = await supabase.from(tableName).delete().eq('id', id);
+      if (error) {
+        reportError(`Delete from ${tableName}`, error);
+        return false;
+      }
+      return true;
+    } catch (err) {
+      reportError(`Delete from ${tableName}`, err);
       return false;
     }
-    return true;
-  } catch (err) {
-    reportError(`Delete from ${tableName}`, err);
-    return false;
-  }
+  });
 }
