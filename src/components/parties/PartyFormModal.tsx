@@ -135,7 +135,8 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
         },
       ]);
     }
-  }, [open, editingParty, defaultType, state.companies, state.partyAddresses]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, editingParty?.id, defaultType]);
 
   const addAnotherAddress = () => {
     setAddressesList((prev) => [

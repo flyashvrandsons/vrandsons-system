@@ -405,22 +405,32 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setMachinerySchemaReady(!remote.machineryTablesMissing);
       setTripsSchemaReady(!remote.tripsTablesMissing);
 
-      setState((prev) => ({
-        ...prev,
-        ...remote.partial,
-        machines: remote.machineryTablesMissing ? prev.machines : remote.partial.machines || [],
-        machineryCosts: remote.machineryTablesMissing ? prev.machineryCosts : remote.partial.machineryCosts || [],
-        drivers: remote.tripsTablesMissing ? prev.drivers : remote.partial.drivers || [],
-        tripExpenseTopics: remote.tripsTablesMissing
-          ? prev.tripExpenseTopics
-          : remote.partial.tripExpenseTopics && remote.partial.tripExpenseTopics.length > 0
-          ? remote.partial.tripExpenseTopics
-          : prev.tripExpenseTopics || DEFAULT_TRIP_EXPENSE_TOPICS,
-        tripEntries: remote.tripsTablesMissing ? prev.tripEntries : remote.partial.tripEntries || [],
-        settings: remote.partial.settings
-          ? { ...prev.settings, ...remote.partial.settings }
-          : prev.settings,
-      }));
+      setState((prev) => {
+        const next: ERPState = {
+          ...prev,
+          ...remote.partial,
+          machines: remote.machineryTablesMissing ? prev.machines : remote.partial.machines || [],
+          machineryCosts: remote.machineryTablesMissing ? prev.machineryCosts : remote.partial.machineryCosts || [],
+          drivers: remote.tripsTablesMissing ? prev.drivers : remote.partial.drivers || [],
+          tripExpenseTopics: remote.tripsTablesMissing
+            ? prev.tripExpenseTopics
+            : remote.partial.tripExpenseTopics && remote.partial.tripExpenseTopics.length > 0
+            ? remote.partial.tripExpenseTopics
+            : prev.tripExpenseTopics || DEFAULT_TRIP_EXPENSE_TOPICS,
+          tripEntries: remote.tripsTablesMissing ? prev.tripEntries : remote.partial.tripEntries || [],
+          settings: remote.partial.settings
+            ? { ...prev.settings, ...remote.partial.settings }
+            : prev.settings,
+        };
+        try {
+          if (JSON.stringify(prev) === JSON.stringify(next)) {
+            return prev;
+          }
+        } catch {
+          // fallback to returning next
+        }
+        return next;
+      });
 
       setSyncStatus('synced');
       setLastSyncedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));

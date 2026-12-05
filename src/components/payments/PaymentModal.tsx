@@ -103,7 +103,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     }
     setAmount(0);
     setAllocMap({});
-  }, [open, presetPartyId, presetDocId, direction, eligibleParties, state]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, presetPartyId, presetDocId, direction]);
 
   const allocatedTotal = useMemo(
     () => round2(Object.values(allocMap).reduce((s, v) => s + (Number(v) || 0), 0)),
