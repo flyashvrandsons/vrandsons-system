@@ -65,9 +65,9 @@ const AuthGate: React.FC = () => {
             <Route path="/production/entry" element={<Navigate to="/production/history?new=1" replace />} />
             <Route path="/production/history" element={<ProductionPage />} />
 
-            {/* Products / Unified Items */}
-            <Route path="/items" element={<ProductsPage />} />
-            <Route path="/products" element={<Navigate to="/items" replace />} />
+            {/* Products */}
+            <Route path="/products" element={<ProductsPage />} />
+            <Route path="/items" element={<Navigate to="/products" replace />} />
 
             {/* Customers & Suppliers */}
             <Route path="/parties" element={<PartiesPage mode="All" />} />

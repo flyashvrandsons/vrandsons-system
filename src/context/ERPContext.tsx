@@ -26,16 +26,10 @@ import {
   VehicleType,
   Machine,
   MachineryCost,
-  Driver,
-  TripExpenseTopic,
-  TripEntry,
-  TripExpenseLine,
   WeightUnit,
 } from '../types/erp';
-import { createDemoERPState, createEmptyERPState, DEFAULT_TRIP_EXPENSE_TOPICS } from '../data/demoData';
+import { createDemoERPState, createEmptyERPState } from '../data/demoData';
 import {
-  addDaysISO,
-  formatINR,
   generateId,
   getFinancialYear,
   nextDocNumber,
@@ -68,9 +62,6 @@ import {
   upsertVehicleExpenseInSupabase,
   upsertMachineInSupabase,
   upsertMachineryCostInSupabase,
-  upsertDriverInSupabase,
-  upsertTripExpenseTopicInSupabase,
-  upsertTripEntryInSupabase,
   upsertAdjustmentInSupabase,
   upsertStockAdjustmentInSupabase,
   upsertSettingsInSupabase,
@@ -159,39 +150,6 @@ export interface OutwardFormPayload {
   initialPaymentRef?: string;
 }
 
-export interface TripFormPayload {
-  bookNo: string;
-  tripNo?: number;
-  inwardSlipNo: string;
-  outwardSlipNo: string;
-  vehicleId: string | null;
-  vehicleNumber: string;
-  driverId: string | null;
-  driverName: string;
-  supplierPartyId: string;
-  inwardDate: string;
-  itemId: string;
-  unit: string;
-  quantity: number;
-  inwardRate: number;
-  loadingCharges: number;
-  inwardPaymentMode: PaymentMode;
-  customerPartyId: string;
-  outwardDate: string;
-  outwardRate: number;
-  outwardPaymentMode: PaymentMode;
-  outwardRemarks?: string;
-  expenses: Array<{
-    id?: string;
-    lineNo: number;
-    expenseTopic: string;
-    amount: number;
-    remark?: string;
-    partyId: string | null;
-    paymentMode: PaymentMode;
-  }>;
-}
-
 export interface ConfirmDialogOptions {
   title: string;
   message: string;
@@ -207,7 +165,6 @@ interface ERPContextValue {
   syncStatus: DbSyncStatus;
   lastSyncedAt: string | null;
   machinerySchemaReady: boolean;
-  tripsSchemaReady: boolean;
   refreshFromDatabase: (showToast?: boolean) => Promise<void>;
   toasts: ToastMessage[];
   addToast: (toast: Omit<ToastMessage, 'id'>) => void;
@@ -272,16 +229,6 @@ interface ERPContextValue {
   addMachineryCost: (data: Omit<MachineryCost, 'id' | 'financialYear'>) => boolean;
   updateMachineryCost: (id: string, data: Partial<MachineryCost>) => boolean;
   deleteMachineryCost: (id: string) => void;
-  // Drivers, Topics, Units & Unified Item Inward-Outward Trips
-  ensureSelfParty: () => Party;
-  addDriver: (data: Omit<Driver, 'id' | 'driverCode'>) => Driver | null;
-  deleteDriver: (id: string) => void;
-  addTripExpenseTopic: (name: string) => TripExpenseTopic | null;
-  addItemUnit: (unit: string) => void;
-  getNextTripNo: (bookNo: string) => number;
-  createTripEntry: (payload: TripFormPayload) => boolean;
-  updateTripEntry: (tripId: string, payload: TripFormPayload) => boolean;
-  deleteTripEntry: (tripId: string) => boolean;
   // Stock adjustments
   addStockAdjustment: (data: Omit<StockAdjustment, 'id' | 'adjustmentNumber'>) => boolean;
   // Settings & Configurations
@@ -325,7 +272,6 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [machinerySchemaReady, setMachinerySchemaReady] = useState<boolean>(true);
-  const [tripsSchemaReady, setTripsSchemaReady] = useState<boolean>(true);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [confirmOptions, setConfirmOptions] = useState<ConfirmDialogOptions | null>(null);
 
@@ -415,10 +361,6 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const nextReady = !remote.machineryTablesMissing;
         return prev === nextReady ? prev : nextReady;
       });
-      setTripsSchemaReady((prev) => {
-        const nextReady = !remote.tripsTablesMissing;
-        return prev === nextReady ? prev : nextReady;
-      });
 
       let stateChanged = false;
       setState((prev) => {
@@ -435,13 +377,6 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ...remote.partial,
           machines: remote.machineryTablesMissing ? prev.machines : remote.partial.machines || [],
           machineryCosts: remote.machineryTablesMissing ? prev.machineryCosts : remote.partial.machineryCosts || [],
-          drivers: remote.tripsTablesMissing ? prev.drivers : remote.partial.drivers || [],
-          tripExpenseTopics: remote.tripsTablesMissing
-            ? prev.tripExpenseTopics
-            : remote.partial.tripExpenseTopics && remote.partial.tripExpenseTopics.length > 0
-            ? remote.partial.tripExpenseTopics
-            : prev.tripExpenseTopics || DEFAULT_TRIP_EXPENSE_TOPICS,
-          tripEntries: remote.tripsTablesMissing ? prev.tripEntries : remote.partial.tripEntries || [],
           settings: mergedSettings,
         };
         try {
@@ -449,7 +384,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             return prev;
           }
         } catch {
-          // fallback to returning next
+          // fallback
         }
         stateChanged = true;
         return next;
@@ -485,19 +420,12 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       setMachinerySchemaReady(!remote.machineryTablesMissing);
-      setTripsSchemaReady(!remote.tripsTablesMissing);
 
       setState((prev) => ({
         ...prev,
         ...remote.partial,
         machines: remote.machineryTablesMissing ? [] : remote.partial.machines || [],
         machineryCosts: remote.machineryTablesMissing ? [] : remote.partial.machineryCosts || [],
-        drivers: remote.tripsTablesMissing ? [] : remote.partial.drivers || [],
-        tripExpenseTopics:
-          !remote.tripsTablesMissing && remote.partial.tripExpenseTopics && remote.partial.tripExpenseTopics.length > 0
-            ? remote.partial.tripExpenseTopics
-            : DEFAULT_TRIP_EXPENSE_TOPICS,
-        tripEntries: remote.tripsTablesMissing ? [] : remote.partial.tripEntries || [],
         settings: remote.partial.settings
           ? { ...prev.settings, ...remote.partial.settings }
           : prev.settings,
@@ -650,8 +578,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       state.purchaseBills.some((b) => b.partyId === id) ||
       state.customerPayments.some((p) => p.partyId === id) ||
       state.supplierPayments.some((p) => p.partyId === id) ||
-      state.adjustments.some((a) => a.partyId === id) ||
-      (state.tripEntries || []).some((t) => t.supplierPartyId === id || t.customerPartyId === id);
+      state.adjustments.some((a) => a.partyId === id);
     if (hasTxns) {
       addToast({
         type: 'error',
@@ -798,21 +725,18 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const deleteProduct = (id: string): boolean => {
     const used =
       state.productionTransactions.some((p) => p.productId === id) ||
-      state.outwardTransactions.some((o) => o.productId === id) ||
-      state.inwardTransactions.some((i) => i.rawMaterialId === id) ||
-      (state.tripEntries || []).some((t) => t.itemId === id);
+      state.outwardTransactions.some((o) => o.productId === id);
     if (used) {
       addToast({
         type: 'error',
-        title: 'Cannot delete item',
-        description: 'Item is referenced in trips, production, purchase or sales records.',
+        title: 'Cannot delete product',
+        description: 'Product is referenced in production or outward dispatch records.',
       });
       return false;
     }
     setState((prev) => ({ ...prev, products: prev.products.filter((p) => p.id !== id) }));
     void trackWrite(deleteRecordFromSupabase('products', id));
-    void deleteRecordFromSupabase('raw_materials', id);
-    addToast({ type: 'success', title: 'Item deleted' });
+    addToast({ type: 'success', title: 'Product deleted' });
     return true;
   };
 
@@ -1786,8 +1710,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const used =
       state.inwardTransactions.some((t) => t.vehicleId === id) ||
       state.outwardTransactions.some((o) => o.vehicleId === id) ||
-      state.vehicleExpenses.some((e) => e.vehicleId === id) ||
-      (state.tripEntries || []).some((t) => t.vehicleId === id);
+      state.vehicleExpenses.some((e) => e.vehicleId === id);
     if (used) {
       addToast({
         type: 'error',
@@ -1952,583 +1875,6 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addToast({ type: 'success', title: 'Machinery cost deleted' });
   };
 
-  // ---------------- DRIVERS, TOPICS, UNITS & UNIFIED TRIP INWARD-OUTWARD ----------------
-  const ensureSelfParty = (): Party => {
-    const existing = state.parties.find((p) => p.isSelf);
-    if (existing) return existing;
-    return addParty({
-      type: 'Both',
-      companyId: null,
-      partyName: `${state.settings.businessName || 'Flyash Bricks'} (Self)`,
-      contactPerson: 'Admin / Factory',
-      mobile: state.settings.phone || '0000000000',
-      city: state.settings.city || 'Bharuch',
-      state: state.settings.state || 'Gujarat',
-      pinCode: state.settings.pinCode || '',
-      isSelf: true,
-      remarks: 'Own factory / self account for factory stock inward & outward',
-      status: 'Active',
-    });
-  };
-
-  const addDriver = (data: Omit<Driver, 'id' | 'driverCode'>): Driver | null => {
-    if (isSupabaseConfigured && !tripsSchemaReady) {
-      addToast({
-        type: 'error',
-        title: 'Database setup needed',
-        description: 'Run supabase_complete_upgrade_migration.sql in Supabase SQL Editor first.',
-      });
-      return null;
-    }
-    const driver: Driver = {
-      ...data,
-      id: generateId('drv'),
-      driverCode: nextSimpleCode('DRV', (state.drivers || []).map((d) => d.driverCode), 3),
-    };
-    setState((prev) => ({ ...prev, drivers: [...(prev.drivers || []), driver] }));
-    void trackWrite(upsertDriverInSupabase(driver));
-    addToast({ type: 'success', title: 'Driver added', description: driver.name });
-    return driver;
-  };
-
-  const deleteDriver = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      drivers: (prev.drivers || []).filter((d) => d.id !== id),
-    }));
-    void trackWrite(deleteRecordFromSupabase('drivers', id));
-    addToast({ type: 'success', title: 'Driver deleted' });
-  };
-
-  const addTripExpenseTopic = (name: string): TripExpenseTopic | null => {
-    const trimmed = name.trim();
-    if (!trimmed) return null;
-    const existing = (state.tripExpenseTopics || []).find(
-      (t) => t.name.toLowerCase() === trimmed.toLowerCase()
-    );
-    if (existing) return existing;
-    if (isSupabaseConfigured && !tripsSchemaReady) {
-      addToast({
-        type: 'error',
-        title: 'Database setup needed',
-        description: 'Run supabase_complete_upgrade_migration.sql in Supabase SQL Editor first.',
-      });
-      return null;
-    }
-    const topic: TripExpenseTopic = { id: generateId('tet'), name: trimmed };
-    setState((prev) => ({
-      ...prev,
-      tripExpenseTopics: [...(prev.tripExpenseTopics || []), topic].sort((a, b) => a.name.localeCompare(b.name)),
-    }));
-    void trackWrite(upsertTripExpenseTopicInSupabase(topic));
-    addToast({ type: 'success', title: 'Expense topic added', description: trimmed });
-    return topic;
-  };
-
-  const addItemUnit = useCallback(
-    (unit: string) => {
-      const trimmed = unit.trim().toUpperCase();
-      if (!trimmed) return;
-      setState((prev) => {
-        const existing = prev.settings.productUnits || ['KG', 'TON', 'NOS', 'PCS', 'Bricks'];
-        if (existing.some((u) => u.toLowerCase() === trimmed.toLowerCase())) {
-          return prev;
-        }
-        const updatedSettings = {
-          ...prev.settings,
-          productUnits: [...existing, trimmed],
-          materialUnits: [...(prev.settings.materialUnits || ['KG', 'TON']), trimmed],
-        };
-        void trackWrite(upsertSettingsInSupabase(updatedSettings));
-        return { ...prev, settings: updatedSettings };
-      });
-      addToast({ type: 'success', title: 'Unit added', description: trimmed });
-    },
-    [addToast, trackWrite]
-  );
-
-  const getNextTripNo = useCallback(
-    (bookNo: string): number => {
-      const sameBook = (state.tripEntries || []).filter((t) => t.bookNo === bookNo);
-      if (sameBook.length === 0) return 1;
-      return Math.max(...sameBook.map((t) => t.tripNo || 0)) + 1;
-    },
-    [state.tripEntries]
-  );
-
-  const buildTripAccounting = (
-    tripId: string,
-    tripNo: number,
-    payload: TripFormPayload,
-    existingTrip?: TripEntry
-  ) => {
-    const fy = `FY ${payload.bookNo}`;
-    const fyShort = payload.bookNo;
-    const tripCode = `${payload.bookNo}/${String(tripNo).padStart(3, '0')}`;
-    const supplier = state.parties.find((p) => p.id === payload.supplierPartyId);
-    const customer = state.parties.find((p) => p.id === payload.customerPartyId);
-    const item =
-      state.products.find((p) => p.id === payload.itemId) ||
-      state.rawMaterials.find((r) => r.id === payload.itemId);
-    const itemName = item?.name || 'Item';
-
-    const inwardTotal = round2((Number(payload.quantity) || 0) * (Number(payload.inwardRate) || 0) + (Number(payload.loadingCharges) || 0));
-    const outwardTotal = round2((Number(payload.quantity) || 0) * (Number(payload.outwardRate) || 0));
-    const totalExpense = round2((payload.expenses || []).reduce((s, e) => s + (Number(e.amount) || 0), 0));
-    const veh = payload.vehicleId ? state.vehicles.find((v) => v.id === payload.vehicleId) : null;
-    const normKg = toKg(Number(payload.quantity) || 0, payload.unit === 'TON' ? 'TON' : 'KG');
-
-    const expenses: TripExpenseLine[] = (payload.expenses || []).map((ex, i) => ({
-      id: ex.id || generateId('texp'),
-      tripId,
-      lineNo: i + 1,
-      expenseTopic: ex.expenseTopic,
-      amount: round2(Number(ex.amount) || 0),
-      remark: ex.remark?.trim() || '',
-      partyId: ex.partyId || null,
-      paymentMode: ex.paymentMode || 'Cash',
-    }));
-
-    // 1. Purchase Bill + Inward Record (when supplier is NOT Self)
-    let inwardTx: InwardTransaction | null = null;
-    let purchaseBill: PurchaseBill | null = null;
-    let autoSupplierPayment: SupplierPayment | null = null;
-
-    if (supplier && !supplier.isSelf) {
-      const inwardId = existingTrip?.inwardTxId || generateId('inw');
-      const billId = existingTrip?.purchaseBillId || generateId('bill');
-      const existingInw = existingTrip?.inwardTxId ? state.inwardTransactions.find((i) => i.id === existingTrip.inwardTxId) : null;
-      const existingBill = existingTrip?.purchaseBillId ? state.purchaseBills.find((b) => b.id === existingTrip.purchaseBillId) : null;
-
-      const inwardNumber =
-        existingInw?.inwardNumber ||
-        nextDocNumber(state.settings.inwardPrefix || 'INW', state.inwardTransactions.map((i) => i.inwardNumber), fyShort);
-      const purchaseNumber =
-        existingBill?.purchaseNumber ||
-        nextDocNumber(state.settings.purchasePrefix || 'BILL', state.purchaseBills.map((b) => b.purchaseNumber), fyShort);
-
-      const dueDate = addDaysISO(payload.inwardDate, state.settings.defaultPaymentTermsDays || 15);
-      const slipOrTrip = payload.inwardSlipNo.trim() || `Trip-${tripCode}`;
-
-      inwardTx = {
-        id: inwardId,
-        inwardNumber,
-        purchaseBillId: billId,
-        date: payload.inwardDate,
-        financialYear: fy,
-        partyId: supplier.id,
-        companyId: supplier.companyId,
-        rawMaterialId: payload.itemId,
-        quantity: Number(payload.quantity),
-        unit: payload.unit,
-        normalizedKg: normKg,
-        purchaseRate: Number(payload.inwardRate),
-        rateUnit: payload.unit === 'KG' ? 'Per KG' : payload.unit === 'TON' ? 'Per TON' : 'Per Unit',
-        subtotal: round2(Number(payload.quantity) * Number(payload.inwardRate)),
-        discount: 0,
-        freightCharges: Number(payload.loadingCharges) || 0,
-        taxPercent: 0,
-        taxAmount: 0,
-        finalAmount: inwardTotal,
-        paymentDueDate: dueDate,
-        vehicleType: veh?.type || 'Own',
-        vehicleId: payload.vehicleId,
-        vehicleNumber: payload.vehicleNumber,
-        driverName: payload.driverName,
-        challanNumber: slipOrTrip,
-        factoryDeliveryAddress: state.settings.defaultFactoryAddress || '',
-        deliveryPerson: payload.driverName,
-        remarks: `Trip #${tripCode} | To: ${customer?.partyName || ''}`,
-        createdAt: existingInw?.createdAt || new Date().toISOString().slice(0, 10),
-      };
-
-      purchaseBill = {
-        id: billId,
-        purchaseNumber,
-        inwardTransactionId: inwardId,
-        date: payload.inwardDate,
-        dueDate,
-        financialYear: fy,
-        partyId: supplier.id,
-        companyId: supplier.companyId,
-        rawMaterialId: payload.itemId,
-        quantity: Number(payload.quantity),
-        unit: payload.unit,
-        normalizedKg: normKg,
-        rate: Number(payload.inwardRate),
-        rateUnit: payload.unit === 'KG' ? 'Per KG' : payload.unit === 'TON' ? 'Per TON' : 'Per Unit',
-        subtotal: round2(Number(payload.quantity) * Number(payload.inwardRate)),
-        discount: 0,
-        freightCharges: Number(payload.loadingCharges) || 0,
-        taxableAmount: inwardTotal,
-        taxPercent: 0,
-        gstMode: 'NONE',
-        cgst: 0,
-        sgst: 0,
-        igst: 0,
-        taxAmount: 0,
-        roundOff: 0,
-        finalAmount: inwardTotal,
-        challanNumber: slipOrTrip,
-        vehicleNumber: payload.vehicleNumber,
-        remarks: `Trip #${tripCode}`,
-      };
-
-      const isPaidInward =
-        payload.inwardPaymentMode &&
-        !payload.inwardPaymentMode.toLowerCase().includes('credit') &&
-        !payload.inwardPaymentMode.toLowerCase().includes('pending') &&
-        !payload.inwardPaymentMode.toLowerCase().includes('unpaid');
-
-      if (isPaidInward && inwardTotal > 0) {
-        autoSupplierPayment = {
-          id: generateId('spay'),
-          paymentNumber: nextDocNumber(
-            state.settings.paymentPrefix || 'PAY',
-            state.supplierPayments.map((p) => p.paymentNumber),
-            fyShort
-          ),
-          date: payload.inwardDate,
-          financialYear: fy,
-          partyId: supplier.id,
-          amount: inwardTotal,
-          paymentMode: payload.inwardPaymentMode,
-          referenceNumber: slipOrTrip,
-          isAdvance: false,
-          allocations: [{ purchaseBillId: billId, amount: inwardTotal }],
-          remarks: `Auto payment for Trip #${tripCode}`,
-          createdAt: new Date().toISOString().slice(0, 10),
-        };
-      }
-    }
-
-    // 2. Sales Invoice + Outward Record (when customer is NOT Self)
-    let outwardTx: OutwardTransaction | null = null;
-    let salesInvoice: SalesInvoice | null = null;
-    let autoCustomerPayment: CustomerPayment | null = null;
-
-    if (customer && !customer.isSelf) {
-      const outwardId = existingTrip?.outwardTxId || generateId('out');
-      const invoiceId = existingTrip?.salesInvoiceId || generateId('inv');
-      const existingOut = existingTrip?.outwardTxId ? state.outwardTransactions.find((o) => o.id === existingTrip.outwardTxId) : null;
-      const existingInv = existingTrip?.salesInvoiceId ? state.salesInvoices.find((i) => i.id === existingTrip.salesInvoiceId) : null;
-
-      const outwardNumber =
-        existingOut?.outwardNumber ||
-        nextDocNumber(state.settings.outwardPrefix || 'OUT', state.outwardTransactions.map((o) => o.outwardNumber), fyShort);
-      const invoiceNumber =
-        existingInv?.invoiceNumber ||
-        nextDocNumber(state.settings.invoicePrefix || 'INV', state.salesInvoices.map((i) => i.invoiceNumber), fyShort);
-
-      const dueDate = addDaysISO(payload.outwardDate, state.settings.defaultPaymentTermsDays || 15);
-      const slipOrTrip = payload.outwardSlipNo.trim() || `Trip-${tripCode}`;
-
-      outwardTx = {
-        id: outwardId,
-        outwardNumber,
-        salesInvoiceId: invoiceId,
-        date: payload.outwardDate,
-        financialYear: fy,
-        partyId: customer.id,
-        companyId: customer.companyId,
-        deliveryAddressId: null,
-        productId: payload.itemId,
-        quantity: Number(payload.quantity),
-        unit: payload.unit,
-        sellingRate: Number(payload.outwardRate),
-        rateUnit: payload.unit === 'TON' ? 'Per TON' : payload.unit === 'KG' ? 'Per KG' : payload.unit === 'NOS' ? 'Per NOS' : 'Per Unit',
-        subtotal: outwardTotal,
-        discount: 0,
-        additionalCharges: 0,
-        taxPercent: 0,
-        taxAmount: 0,
-        finalAmount: outwardTotal,
-        paymentDueDate: dueDate,
-        vehicleType: veh?.type || 'Own',
-        vehicleId: payload.vehicleId,
-        vehicleNumber: payload.vehicleNumber,
-        driverName: payload.driverName,
-        challanNumber: slipOrTrip,
-        deliveryPerson: payload.driverName,
-        remarks: payload.outwardRemarks || `Trip #${tripCode}`,
-        createdAt: existingOut?.createdAt || new Date().toISOString().slice(0, 10),
-      };
-
-      salesInvoice = {
-        id: invoiceId,
-        invoiceNumber,
-        outwardTransactionId: outwardId,
-        date: payload.outwardDate,
-        dueDate,
-        financialYear: fy,
-        partyId: customer.id,
-        companyId: customer.companyId,
-        deliveryAddressId: null,
-        productId: payload.itemId,
-        quantity: Number(payload.quantity),
-        unit: payload.unit,
-        rate: Number(payload.outwardRate),
-        rateUnit: payload.unit === 'TON' ? 'Per TON' : payload.unit === 'KG' ? 'Per KG' : payload.unit === 'NOS' ? 'Per NOS' : 'Per Unit',
-        subtotal: outwardTotal,
-        discount: 0,
-        additionalCharges: 0,
-        taxableAmount: outwardTotal,
-        taxPercent: 0,
-        gstMode: 'NONE',
-        cgst: 0,
-        sgst: 0,
-        igst: 0,
-        taxAmount: 0,
-        roundOff: 0,
-        finalAmount: outwardTotal,
-        challanNumber: slipOrTrip,
-        vehicleNumber: payload.vehicleNumber,
-        remarks: payload.outwardRemarks || `Trip #${tripCode}`,
-      };
-
-      const isPaidOutward =
-        payload.outwardPaymentMode &&
-        !payload.outwardPaymentMode.toLowerCase().includes('credit') &&
-        !payload.outwardPaymentMode.toLowerCase().includes('pending') &&
-        !payload.outwardPaymentMode.toLowerCase().includes('unpaid');
-
-      if (isPaidOutward && outwardTotal > 0) {
-        autoCustomerPayment = {
-          id: generateId('cpay'),
-          receiptNumber: nextDocNumber(
-            state.settings.receiptPrefix || 'RCP',
-            state.customerPayments.map((p) => p.receiptNumber),
-            fyShort
-          ),
-          date: payload.outwardDate,
-          financialYear: fy,
-          partyId: customer.id,
-          amount: outwardTotal,
-          paymentMode: payload.outwardPaymentMode,
-          referenceNumber: slipOrTrip,
-          isAdvance: false,
-          allocations: [{ invoiceId, amount: outwardTotal }],
-          remarks: `Auto receipt for Trip #${tripCode}`,
-          createdAt: new Date().toISOString().slice(0, 10),
-        };
-      }
-    }
-
-    const tripEntry: TripEntry = {
-      id: tripId,
-      bookNo: payload.bookNo,
-      tripNo,
-      inwardSlipNo: payload.inwardSlipNo.trim(),
-      outwardSlipNo: payload.outwardSlipNo.trim(),
-      vehicleId: payload.vehicleId,
-      vehicleNumber: payload.vehicleNumber,
-      driverId: payload.driverId,
-      driverName: payload.driverName,
-      supplierPartyId: payload.supplierPartyId,
-      inwardDate: payload.inwardDate,
-      itemId: payload.itemId,
-      itemName,
-      unit: payload.unit,
-      quantity: Number(payload.quantity),
-      inwardRate: Number(payload.inwardRate),
-      loadingCharges: Number(payload.loadingCharges) || 0,
-      inwardTotal,
-      inwardPaymentMode: payload.inwardPaymentMode,
-      customerPartyId: payload.customerPartyId,
-      outwardDate: payload.outwardDate,
-      outwardRate: Number(payload.outwardRate),
-      outwardTotal,
-      outwardPaymentMode: payload.outwardPaymentMode,
-      outwardRemarks: payload.outwardRemarks?.trim() || '',
-      totalExpense,
-      expenses,
-      purchaseBillId: purchaseBill?.id,
-      inwardTxId: inwardTx?.id,
-      salesInvoiceId: salesInvoice?.id,
-      outwardTxId: outwardTx?.id,
-      createdAt: existingTrip?.createdAt || new Date().toISOString().slice(0, 10),
-    };
-
-    return {
-      tripEntry,
-      inwardTx,
-      purchaseBill,
-      autoSupplierPayment,
-      outwardTx,
-      salesInvoice,
-      autoCustomerPayment,
-    };
-  };
-
-  const createTripEntry = (payload: TripFormPayload): boolean => {
-    if (isSupabaseConfigured && !tripsSchemaReady) {
-      addToast({
-        type: 'error',
-        title: 'Database setup needed',
-        description: 'Run supabase_complete_upgrade_migration.sql in Supabase SQL Editor first.',
-      });
-      return false;
-    }
-    const tripId = generateId('trip');
-    const tripNo = payload.tripNo || getNextTripNo(payload.bookNo);
-    const built = buildTripAccounting(tripId, tripNo, payload);
-
-    setState((prev) => ({
-      ...prev,
-      tripEntries: [built.tripEntry, ...(prev.tripEntries || [])],
-      inwardTransactions: built.inwardTx ? [built.inwardTx, ...prev.inwardTransactions] : prev.inwardTransactions,
-      purchaseBills: built.purchaseBill ? [built.purchaseBill, ...prev.purchaseBills] : prev.purchaseBills,
-      supplierPayments: built.autoSupplierPayment
-        ? [built.autoSupplierPayment, ...prev.supplierPayments]
-        : prev.supplierPayments,
-      outwardTransactions: built.outwardTx ? [built.outwardTx, ...prev.outwardTransactions] : prev.outwardTransactions,
-      salesInvoices: built.salesInvoice ? [built.salesInvoice, ...prev.salesInvoices] : prev.salesInvoices,
-      customerPayments: built.autoCustomerPayment
-        ? [built.autoCustomerPayment, ...prev.customerPayments]
-        : prev.customerPayments,
-    }));
-
-    void trackWrite(
-      (async () => {
-        if (built.inwardTx && built.purchaseBill) {
-          await upsertInwardAndBillInSupabase(built.inwardTx, built.purchaseBill);
-        }
-        if (built.autoSupplierPayment) {
-          await upsertSupplierPaymentInSupabase(built.autoSupplierPayment);
-        }
-        if (built.outwardTx && built.salesInvoice) {
-          await upsertOutwardAndInvoiceInSupabase(built.outwardTx, built.salesInvoice);
-        }
-        if (built.autoCustomerPayment) {
-          await upsertCustomerPaymentInSupabase(built.autoCustomerPayment);
-        }
-        await upsertTripEntryInSupabase(built.tripEntry);
-      })()
-    );
-
-    addToast({
-      type: 'success',
-      title: `Trip #${built.tripEntry.bookNo}/${String(built.tripEntry.tripNo).padStart(3, '0')} saved`,
-      description: `Inward ${formatINR(built.tripEntry.inwardTotal)} • Outward ${formatINR(built.tripEntry.outwardTotal)}`,
-    });
-    return true;
-  };
-
-  const updateTripEntry = (tripId: string, payload: TripFormPayload): boolean => {
-    const existingTrip = (state.tripEntries || []).find((t) => t.id === tripId);
-    if (!existingTrip) return false;
-
-    const tripNo = payload.tripNo || existingTrip.tripNo;
-    const built = buildTripAccounting(tripId, tripNo, payload, existingTrip);
-
-    const oldBillId = existingTrip.purchaseBillId;
-    const oldInwId = existingTrip.inwardTxId;
-    const oldInvId = existingTrip.salesInvoiceId;
-    const oldOutId = existingTrip.outwardTxId;
-
-    const removedSupplierPayments = oldBillId
-      ? state.supplierPayments.filter(
-          (p) => p.remarks?.includes(`Auto payment for Trip`) && p.allocations.some((a) => a.purchaseBillId === oldBillId)
-        )
-      : [];
-    const removedCustomerPayments = oldInvId
-      ? state.customerPayments.filter(
-          (p) => p.remarks?.includes(`Auto receipt for Trip`) && p.allocations.some((a) => a.invoiceId === oldInvId)
-        )
-      : [];
-
-    const removedSpayIds = new Set(removedSupplierPayments.map((p) => p.id));
-    const removedCpayIds = new Set(removedCustomerPayments.map((p) => p.id));
-
-    setState((prev) => ({
-      ...prev,
-      tripEntries: (prev.tripEntries || []).map((t) => (t.id === tripId ? built.tripEntry : t)),
-      inwardTransactions: [
-        ...(built.inwardTx ? [built.inwardTx] : []),
-        ...prev.inwardTransactions.filter((i) => i.id !== oldInwId && i.id !== built.inwardTx?.id),
-      ],
-      purchaseBills: [
-        ...(built.purchaseBill ? [built.purchaseBill] : []),
-        ...prev.purchaseBills.filter((b) => b.id !== oldBillId && b.id !== built.purchaseBill?.id),
-      ],
-      supplierPayments: [
-        ...(built.autoSupplierPayment ? [built.autoSupplierPayment] : []),
-        ...prev.supplierPayments.filter((p) => !removedSpayIds.has(p.id)),
-      ],
-      outwardTransactions: [
-        ...(built.outwardTx ? [built.outwardTx] : []),
-        ...prev.outwardTransactions.filter((o) => o.id !== oldOutId && o.id !== built.outwardTx?.id),
-      ],
-      salesInvoices: [
-        ...(built.salesInvoice ? [built.salesInvoice] : []),
-        ...prev.salesInvoices.filter((i) => i.id !== oldInvId && i.id !== built.salesInvoice?.id),
-      ],
-      customerPayments: [
-        ...(built.autoCustomerPayment ? [built.autoCustomerPayment] : []),
-        ...prev.customerPayments.filter((p) => !removedCpayIds.has(p.id)),
-      ],
-    }));
-
-    void trackWrite(
-      (async () => {
-        for (const id of removedSpayIds) await deleteRecordFromSupabase('supplier_payments', id);
-        for (const id of removedCpayIds) await deleteRecordFromSupabase('customer_payments', id);
-        if (!built.purchaseBill && oldBillId) await deleteRecordFromSupabase('purchase_bills', oldBillId);
-        if (!built.inwardTx && oldInwId) await deleteRecordFromSupabase('inward_transactions', oldInwId);
-        if (!built.salesInvoice && oldInvId) await deleteRecordFromSupabase('sales_invoices', oldInvId);
-        if (!built.outwardTx && oldOutId) await deleteRecordFromSupabase('outward_transactions', oldOutId);
-        if (built.inwardTx && built.purchaseBill) await upsertInwardAndBillInSupabase(built.inwardTx, built.purchaseBill);
-        if (built.autoSupplierPayment) await upsertSupplierPaymentInSupabase(built.autoSupplierPayment);
-        if (built.outwardTx && built.salesInvoice) await upsertOutwardAndInvoiceInSupabase(built.outwardTx, built.salesInvoice);
-        if (built.autoCustomerPayment) await upsertCustomerPaymentInSupabase(built.autoCustomerPayment);
-        await upsertTripEntryInSupabase(built.tripEntry);
-      })()
-    );
-
-    addToast({ type: 'success', title: `Trip #${built.tripEntry.bookNo}/${String(built.tripEntry.tripNo).padStart(3, '0')} updated` });
-    return true;
-  };
-
-  const deleteTripEntry = (tripId: string): boolean => {
-    const trip = (state.tripEntries || []).find((t) => t.id === tripId);
-    if (!trip) return false;
-
-    const autoSpays = trip.purchaseBillId
-      ? state.supplierPayments
-          .filter((p) => p.allocations.some((a) => a.purchaseBillId === trip.purchaseBillId))
-          .map((p) => p.id)
-      : [];
-    const autoCpays = trip.salesInvoiceId
-      ? state.customerPayments
-          .filter((p) => p.allocations.some((a) => a.invoiceId === trip.salesInvoiceId))
-          .map((p) => p.id)
-      : [];
-
-    setState((prev) => ({
-      ...prev,
-      tripEntries: (prev.tripEntries || []).filter((t) => t.id !== tripId),
-      inwardTransactions: prev.inwardTransactions.filter((i) => i.id !== trip.inwardTxId),
-      purchaseBills: prev.purchaseBills.filter((b) => b.id !== trip.purchaseBillId),
-      supplierPayments: prev.supplierPayments.filter((p) => !autoSpays.includes(p.id)),
-      outwardTransactions: prev.outwardTransactions.filter((o) => o.id !== trip.outwardTxId),
-      salesInvoices: prev.salesInvoices.filter((i) => i.id !== trip.salesInvoiceId),
-      customerPayments: prev.customerPayments.filter((p) => !autoCpays.includes(p.id)),
-    }));
-
-    void trackWrite(
-      (async () => {
-        for (const id of autoSpays) await deleteRecordFromSupabase('supplier_payments', id);
-        for (const id of autoCpays) await deleteRecordFromSupabase('customer_payments', id);
-        await deleteRecordFromSupabase('trip_entries', tripId);
-        if (trip.inwardTxId) await deleteRecordFromSupabase('inward_transactions', trip.inwardTxId);
-        if (trip.outwardTxId) await deleteRecordFromSupabase('outward_transactions', trip.outwardTxId);
-      })()
-    );
-
-    addToast({ type: 'success', title: 'Trip deleted', description: `Trip #${trip.bookNo}/${String(trip.tripNo).padStart(3, '0')} removed.` });
-    return true;
-  };
-
   // ---------------- STOCK ADJUSTMENT ----------------
   const addStockAdjustment = (data: Omit<StockAdjustment, 'id' | 'adjustmentNumber'>): boolean => {
     if (data.direction === 'Deduct') {
@@ -2597,7 +1943,6 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         syncStatus,
         lastSyncedAt,
         machinerySchemaReady,
-        tripsSchemaReady,
         refreshFromDatabase,
         toasts,
         addToast,
@@ -2652,15 +1997,6 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addMachineryCost,
         updateMachineryCost,
         deleteMachineryCost,
-        ensureSelfParty,
-        addDriver,
-        deleteDriver,
-        addTripExpenseTopic,
-        addItemUnit,
-        getNextTripNo,
-        createTripEntry,
-        updateTripEntry,
-        deleteTripEntry,
         addStockAdjustment,
         updateSettings,
         addPaymentMode,

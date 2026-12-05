@@ -66,7 +66,6 @@ export interface ProductStockSummary {
   openingStock: number;
   totalProducedGood: number;
   totalDamaged: number;
-  totalInwardToSelf: number;
   totalDispatched: number;
   adjustmentsNet: number;
   availableStock: number;
@@ -77,35 +76,19 @@ export function getProductStock(state: ERPState, productId: string): ProductStoc
   const product = state.products.find((p) => p.id === productId);
   if (!product) return null;
 
-  const partyMap = new Map(state.parties.map((p) => [p.id, p]));
-  const trips = state.tripEntries || [];
-  const tripOutIds = new Set(trips.map((t) => t.outwardTxId).filter(Boolean));
-
   const prodTxns = state.productionTransactions.filter((p) => p.productId === productId);
   const totalProducedGood = prodTxns.reduce((sum, p) => sum + p.netGoodBricks, 0);
   const totalDamaged = prodTxns.reduce((sum, p) => sum + p.damagedRejected, 0);
 
-  const totalInwardToSelf = trips
-    .filter((t) => t.itemId === productId && partyMap.get(t.customerPartyId)?.isSelf)
-    .reduce((sum, t) => sum + (t.quantity || 0), 0);
-
-  const tripDispatched = trips
-    .filter((t) => t.itemId === productId && partyMap.get(t.supplierPartyId)?.isSelf)
-    .reduce((sum, t) => sum + (t.quantity || 0), 0);
-
-  const standaloneDispatched = state.outwardTransactions
-    .filter((o) => o.productId === productId && !tripOutIds.has(o.id))
+  const totalDispatched = state.outwardTransactions
+    .filter((o) => o.productId === productId)
     .reduce((sum, o) => sum + o.quantity, 0);
-
-  const totalDispatched = round2(tripDispatched + standaloneDispatched);
 
   const adjustmentsNet = state.stockAdjustments
     .filter((a) => a.itemType === 'Product' && a.itemId === productId)
     .reduce((sum, a) => sum + (a.direction === 'Add' ? a.quantityNormalized : -a.quantityNormalized), 0);
 
-  const availableStock = round2(
-    product.openingStock + totalProducedGood + totalInwardToSelf + adjustmentsNet - totalDispatched
-  );
+  const availableStock = Math.round(product.openingStock + totalProducedGood + adjustmentsNet - totalDispatched);
 
   let status: 'Out of Stock' | 'Low Stock' | 'Adequate' = 'Adequate';
   if (availableStock <= 0) status = 'Out of Stock';
@@ -116,7 +99,6 @@ export function getProductStock(state: ERPState, productId: string): ProductStoc
     openingStock: product.openingStock,
     totalProducedGood,
     totalDamaged,
-    totalInwardToSelf,
     totalDispatched,
     adjustmentsNet,
     availableStock,
@@ -336,41 +318,10 @@ export interface VehicleTripRecord {
 }
 
 export function getAllVehicleTrips(state: ERPState): VehicleTripRecord[] {
-  const tripEntries = state.tripEntries || [];
-  const linkedInIds = new Set(tripEntries.map((t) => t.inwardTxId).filter(Boolean));
-  const linkedOutIds = new Set(tripEntries.map((t) => t.outwardTxId).filter(Boolean));
-  const vehMap = new Map(state.vehicles.map((v) => [v.id, v]));
-  const partyMap = new Map(state.parties.map((p) => [p.id, p]));
-
-  const unifiedTrips: VehicleTripRecord[] = tripEntries
+  const inwardTrips: VehicleTripRecord[] = state.inwardTransactions
     .filter((t) => Boolean(t.vehicleNumber || t.vehicleId))
     .map((t) => {
-      const veh = t.vehicleId ? vehMap.get(t.vehicleId) : undefined;
-      const supplier = partyMap.get(t.supplierPartyId);
-      const isFromSelf = Boolean(supplier?.isSelf);
-      return {
-        id: `trip_uni_${t.id}`,
-        date: t.inwardDate,
-        tripType: isFromSelf ? 'Outward' : 'Inward',
-        sourceId: t.id,
-        referenceNumber: `Trip ${t.bookNo}/${String(t.tripNo).padStart(3, '0')}`,
-        challanNumber: t.outwardSlipNo || t.inwardSlipNo || '-',
-        vehicleType: veh?.type || 'Own',
-        vehicleId: t.vehicleId,
-        vehicleNumber: t.vehicleNumber,
-        driverName: t.driverName,
-        partyId: isFromSelf ? t.customerPartyId : t.supplierPartyId,
-        itemName: t.itemName || 'Item',
-        quantityDisplay: `${t.quantity} ${t.unit}`,
-        rawKg: t.unit === 'TON' ? t.quantity * 1000 : t.unit === 'KG' ? t.quantity : 0,
-        bricksCount: t.unit === 'Bricks' || t.unit === 'PCS' || t.unit === 'NOS' ? t.quantity : 0,
-      };
-    });
-
-  const inwardTrips: VehicleTripRecord[] = state.inwardTransactions
-    .filter((t) => !linkedInIds.has(t.id) && Boolean(t.vehicleNumber || t.vehicleId))
-    .map((t) => {
-      const mat = state.products.find((p) => p.id === t.rawMaterialId) || state.rawMaterials.find((m) => m.id === t.rawMaterialId);
+      const mat = state.rawMaterials.find((m) => m.id === t.rawMaterialId);
       return {
         id: `trip_in_${t.id}`,
         date: t.date,
@@ -383,7 +334,7 @@ export function getAllVehicleTrips(state: ERPState): VehicleTripRecord[] {
         vehicleNumber: t.vehicleNumber,
         driverName: t.driverName,
         partyId: t.partyId,
-        itemName: mat?.name ?? 'Item',
+        itemName: mat?.name ?? 'Raw Material',
         quantityDisplay: `${t.quantity} ${t.unit}`,
         rawKg: t.normalizedKg,
         bricksCount: 0,
@@ -391,7 +342,7 @@ export function getAllVehicleTrips(state: ERPState): VehicleTripRecord[] {
     });
 
   const outwardTrips: VehicleTripRecord[] = state.outwardTransactions
-    .filter((o) => !linkedOutIds.has(o.id) && Boolean(o.vehicleNumber || o.vehicleId))
+    .filter((o) => Boolean(o.vehicleNumber || o.vehicleId))
     .map((o) => {
       const prod = state.products.find((p) => p.id === o.productId);
       return {
@@ -406,14 +357,14 @@ export function getAllVehicleTrips(state: ERPState): VehicleTripRecord[] {
         vehicleNumber: o.vehicleNumber,
         driverName: o.driverName,
         partyId: o.partyId,
-        itemName: prod?.name ?? 'Item',
+        itemName: prod?.name ?? 'Finished Bricks',
         quantityDisplay: `${o.quantity.toLocaleString('en-IN')} ${o.unit}`,
         rawKg: 0,
         bricksCount: o.quantity,
       };
     });
 
-  return [...unifiedTrips, ...inwardTrips, ...outwardTrips].sort((a, b) => b.date.localeCompare(a.date));
+  return [...inwardTrips, ...outwardTrips].sort((a, b) => b.date.localeCompare(a.date));
 }
 
 export interface VehicleStats {
@@ -439,13 +390,8 @@ export function getVehicleStats(state: ERPState, vehicleId: string): VehicleStat
   const rawMaterialTransportedKg = trips.reduce((s, t) => s + t.rawKg, 0);
   const bricksTransported = trips.reduce((s, t) => s + t.bricksCount, 0);
 
-  const tripExpensesTotal = (state.tripEntries || [])
-    .filter((t) => t.vehicleId === vehicleId || t.vehicleNumber.toUpperCase() === vehicle.vehicleNumber.toUpperCase())
-    .reduce((s, t) => s + (t.totalExpense || 0), 0);
-
   const totalExpenses = round2(
-    state.vehicleExpenses.filter((e) => e.vehicleId === vehicleId).reduce((s, e) => s + e.amount, 0) +
-      tripExpensesTotal
+    state.vehicleExpenses.filter((e) => e.vehicleId === vehicleId).reduce((s, e) => s + e.amount, 0)
   );
   const totalVehicleCost = round2(vehicle.purchaseCost + vehicle.additionalCost + totalExpenses);
 
@@ -533,38 +479,9 @@ export function getStockMovementHistory(state: ERPState): StockMovementRow[] {
   };
 
   const events: RawEvent[] = [];
-  const partyMap = new Map(state.parties.map((p) => [p.id, p]));
-  const trips = state.tripEntries || [];
-  const tripInIds = new Set(trips.map((t) => t.inwardTxId).filter(Boolean));
-  const tripOutIds = new Set(trips.map((t) => t.outwardTxId).filter(Boolean));
-
-  for (const tr of trips) {
-    const sup = partyMap.get(tr.supplierPartyId);
-    const cust = partyMap.get(tr.customerPartyId);
-    const isToSelf = Boolean(cust?.isSelf);
-    const isFromSelf = Boolean(sup?.isSelf);
-    const delta = isToSelf ? tr.quantity : isFromSelf ? -tr.quantity : 0;
-    events.push({
-      id: `mv_trip_${tr.id}`,
-      sourceId: tr.id,
-      date: tr.inwardDate,
-      order: 1,
-      referenceNumber: `Trip ${tr.bookNo}/${String(tr.tripNo).padStart(3, '0')}`,
-      movementType: isFromSelf && !isToSelf ? 'Finished Product Outward' : 'Raw Material Inward',
-      itemType: 'Product',
-      itemId: tr.itemId,
-      itemName: tr.itemName || 'Item',
-      displayQty: tr.quantity,
-      displayUnit: tr.unit,
-      deltaNormalized: delta,
-      remarks: `${sup?.partyName || 'Supplier'} → ${cust?.partyName || 'Customer'} (${tr.vehicleNumber || 'No Vehicle'})`,
-      sourceRoute: '/inventory/register',
-    });
-  }
 
   for (const t of state.inwardTransactions) {
-    if (tripInIds.has(t.id)) continue;
-    const mat = state.products.find((p) => p.id === t.rawMaterialId) || state.rawMaterials.find((m) => m.id === t.rawMaterialId);
+    const mat = state.rawMaterials.find((m) => m.id === t.rawMaterialId);
     events.push({
       id: `mv_in_${t.id}`,
       sourceId: t.id,
@@ -574,12 +491,12 @@ export function getStockMovementHistory(state: ERPState): StockMovementRow[] {
       movementType: 'Raw Material Inward',
       itemType: 'RawMaterial',
       itemId: t.rawMaterialId,
-      itemName: mat?.name ?? 'Item',
+      itemName: mat?.name ?? 'Unknown Material',
       displayQty: t.quantity,
       displayUnit: t.unit,
       deltaNormalized: t.normalizedKg,
       remarks: t.remarks || `Challan: ${t.challanNumber || '-'}`,
-      sourceRoute: '/inventory/register',
+      sourceRoute: '/inventory/inward',
     });
   }
 
@@ -623,7 +540,6 @@ export function getStockMovementHistory(state: ERPState): StockMovementRow[] {
   }
 
   for (const o of state.outwardTransactions) {
-    if (tripOutIds.has(o.id)) continue;
     const prod = state.products.find((pr) => pr.id === o.productId);
     events.push({
       id: `mv_out_${o.id}`,

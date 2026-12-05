@@ -1,8 +1,8 @@
 export type PartyType = 'Customer' | 'Supplier' | 'Both';
 export type StatusType = 'Active' | 'Inactive';
-export type WeightUnit = 'KG' | 'TON' | 'NOS' | 'PCS' | 'Bricks' | string;
-export type PurchaseRateUnit = 'Per KG' | 'Per TON' | 'Per Unit' | 'Per NOS';
-export type SalesRateUnit = 'Per Brick' | 'Per 1000 Bricks' | 'Per NOS' | 'Per TON' | 'Per KG' | 'Per Unit';
+export type WeightUnit = 'KG' | 'TON';
+export type PurchaseRateUnit = 'Per KG' | 'Per TON';
+export type SalesRateUnit = 'Per Brick' | 'Per 1000 Bricks' | 'Per NOS' | 'Per TON' | 'Per KG';
 export type VehicleType = 'Own' | 'Hired';
 export type PaymentMode = 'Cash' | 'UPI' | 'Bank Transfer' | 'Cheque' | 'Aangadiyu' | 'Other' | string;
 export type PaymentStatus = 'Paid' | 'Partial' | 'Unpaid' | 'Overdue';
@@ -56,7 +56,6 @@ export interface Party {
   city: string;
   state: string;
   pinCode: string;
-  isSelf?: boolean;
   remarks?: string;
   status: StatusType;
   createdAt: string;
@@ -367,71 +366,6 @@ export interface MachineryCost {
   createdAt?: string;
 }
 
-export interface Driver {
-  id: string;
-  driverCode: string;
-  name: string;
-  mobile?: string;
-  licenseNumber?: string;
-  status: StatusType;
-  remarks?: string;
-  createdAt?: string;
-}
-
-export interface TripExpenseTopic {
-  id: string;
-  name: string;
-}
-
-export interface TripExpenseLine {
-  id: string;
-  tripId: string;
-  lineNo: number;
-  expenseTopic: string;
-  amount: number;
-  remark?: string;
-  partyId: string | null;
-  paymentMode: PaymentMode;
-}
-
-export interface TripEntry {
-  id: string;
-  bookNo: string; // e.g. '26-27'
-  tripNo: number; // starts from 1 -> displayed 001
-  inwardSlipNo: string;
-  outwardSlipNo: string;
-  vehicleId: string | null;
-  vehicleNumber: string;
-  driverId: string | null;
-  driverName: string;
-  // Inward (Supplier / Pickup)
-  supplierPartyId: string;
-  inwardDate: string;
-  itemId: string;
-  itemName: string;
-  unit: string;
-  quantity: number;
-  inwardRate: number;
-  loadingCharges: number;
-  inwardTotal: number;
-  inwardPaymentMode: PaymentMode;
-  // Outward (Customer / Drop)
-  customerPartyId: string;
-  outwardDate: string;
-  outwardRate: number;
-  outwardTotal: number;
-  outwardPaymentMode: PaymentMode;
-  outwardRemarks?: string;
-  // Linked Totals & Accounting References
-  totalExpense: number;
-  expenses: TripExpenseLine[];
-  purchaseBillId?: string;
-  inwardTxId?: string;
-  salesInvoiceId?: string;
-  outwardTxId?: string;
-  createdAt?: string;
-}
-
 export interface StockAdjustment {
   id: string;
   adjustmentNumber: string;
@@ -510,9 +444,6 @@ export interface ERPState {
   vehicleExpenses: VehicleExpense[];
   machines: Machine[];
   machineryCosts: MachineryCost[];
-  drivers: Driver[];
-  tripExpenseTopics: TripExpenseTopic[];
-  tripEntries: TripEntry[];
   stockAdjustments: StockAdjustment[];
   settings: BusinessSettings;
 }

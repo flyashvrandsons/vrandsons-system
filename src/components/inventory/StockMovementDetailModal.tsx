@@ -57,27 +57,10 @@ export const StockMovementDetailModal: React.FC<StockMovementDetailModalProps> =
       ? state.stockAdjustments.find((a) => a.id === movement.sourceId || a.adjustmentNumber === movement.referenceNumber)
       : null;
 
-  const tripTxn = (state.tripEntries || []).find(
-    (t) =>
-      t.id === movement.sourceId ||
-      `Trip ${t.bookNo}/${String(t.tripNo).padStart(3, '0')}` === movement.referenceNumber
-  );
-  const tripSupplier = tripTxn ? state.parties.find((p) => p.id === tripTxn.supplierPartyId) : null;
-  const tripCustomer = tripTxn ? state.parties.find((p) => p.id === tripTxn.customerPartyId) : null;
-  const tripBill = tripTxn?.purchaseBillId
-    ? state.purchaseBills.find((b) => b.id === tripTxn.purchaseBillId)
-    : null;
-  const tripInvoice = tripTxn?.salesInvoiceId
-    ? state.salesInvoices.find((i) => i.id === tripTxn.salesInvoiceId)
-    : null;
-
   // Additional lookups for Inward
   const inwardSupplier = inwardTxn ? state.parties.find((p) => p.id === inwardTxn.partyId) : null;
   const inwardCompany = inwardTxn ? state.companies.find((c) => c.id === inwardTxn.companyId) : null;
-  const inwardMaterial = inwardTxn
-    ? state.products.find((p) => p.id === inwardTxn.rawMaterialId) ||
-      state.rawMaterials.find((m) => m.id === inwardTxn.rawMaterialId)
-    : null;
+  const inwardMaterial = inwardTxn ? state.rawMaterials.find((m) => m.id === inwardTxn.rawMaterialId) : null;
   const inwardBill = inwardTxn ? state.purchaseBills.find((b) => b.inwardTransactionId === inwardTxn.id) : null;
   const inwardPayments = inwardBill
     ? state.supplierPayments.filter((p) => p.allocations?.some((a) => a.purchaseBillId === inwardBill.id))
@@ -114,7 +97,7 @@ export const StockMovementDetailModal: React.FC<StockMovementDetailModalProps> =
             <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Item & Type</p>
             <p className="text-base font-extrabold text-slate-900 mt-0.5">{movement.itemName}</p>
             <span className="inline-block mt-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-200/80 text-slate-700">
-              {tripTxn ? 'Unified Trip Item' : movement.itemType === 'RawMaterial' ? 'Raw Material' : 'Finished Product'}
+              {movement.itemType === 'RawMaterial' ? 'Raw Material' : 'Finished Product'}
             </span>
           </div>
 
@@ -133,227 +116,33 @@ export const StockMovementDetailModal: React.FC<StockMovementDetailModalProps> =
                 <>
                   <TrendingUp className="w-4 h-4 text-emerald-600" />
                   <span className="text-base font-extrabold text-emerald-600">
-                    +{formatNumber(movement.added, 2)} {movement.unit}
+                    +{formatNumber(movement.added)} {movement.itemType === 'RawMaterial' ? 'KG' : 'PCS'}
                   </span>
                 </>
               ) : movement.deducted > 0 ? (
                 <>
                   <TrendingDown className="w-4 h-4 text-rose-600" />
                   <span className="text-base font-extrabold text-rose-600">
-                    -{formatNumber(movement.deducted, 2)} {movement.unit}
+                    -{formatNumber(movement.deducted)} {movement.itemType === 'RawMaterial' ? 'KG' : 'PCS'}
                   </span>
                 </>
               ) : (
-                <span className="text-base font-bold text-slate-500">0 ({movement.unit})</span>
+                <span className="text-base font-bold text-slate-500">0</span>
               )}
             </div>
-            <p className="text-xs text-slate-400 mt-0.5">Previous: {formatNumber(movement.previousStock, 2)} {movement.unit}</p>
+            <p className="text-xs text-slate-400 mt-0.5">Previous: {formatNumber(movement.previousStock)}</p>
           </div>
 
           <div>
             <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Balance After Movement</p>
             <p className="text-base font-extrabold text-slate-900 mt-0.5">
-              {formatNumber(movement.currentStock, 2)} {movement.unit}
+              {formatNumber(movement.currentStock)} {movement.itemType === 'RawMaterial' ? 'KG' : 'PCS'}
             </p>
             <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 font-semibold mt-0.5">
               <CheckCircle2 className="w-3.5 h-3.5" /> Reconciled
             </span>
           </div>
         </div>
-
-        {/* ----------------- COMPLETE A-TO-Z UNIFIED TRIP DETAILS ----------------- */}
-        {tripTxn && (
-          <div className="space-y-3">
-            {/* Trip Header Metadata: Book No, Trip No, Slips, Vehicle & Driver */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-3.5">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[#00254f] flex items-center gap-1.5 border-b border-slate-100 pb-2 mb-2.5">
-                <Truck className="w-4 h-4 text-[#fe7702]" /> Complete Trip Summary (A to Z)
-              </h3>
-              <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 text-xs">
-                <div>
-                  <span className="block text-[11px] text-slate-500">Book No (FY)</span>
-                  <span className="font-bold text-slate-900">{tripTxn.bookNo}</span>
-                </div>
-                <div>
-                  <span className="block text-[11px] text-slate-500">Trip No</span>
-                  <span className="font-mono font-extrabold text-[#00254f]">#{String(tripTxn.tripNo).padStart(3, '0')}</span>
-                </div>
-                <div>
-                  <span className="block text-[11px] text-slate-500">Inward Slip No</span>
-                  <span className="font-mono font-semibold text-slate-800">{tripTxn.inwardSlipNo || '—'}</span>
-                </div>
-                <div>
-                  <span className="block text-[11px] text-slate-500">Outward Slip No</span>
-                  <span className="font-mono font-semibold text-slate-800">{tripTxn.outwardSlipNo || '—'}</span>
-                </div>
-                <div>
-                  <span className="block text-[11px] text-slate-500">Gadi (Vehicle) No</span>
-                  <span className="font-mono font-bold text-slate-900">{tripTxn.vehicleNumber || '—'}</span>
-                </div>
-                <div>
-                  <span className="block text-[11px] text-slate-500">Driver Name</span>
-                  <span className="font-semibold text-slate-800">{tripTxn.driverName || '—'}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Inward & Outward Side-by-Side Breakdown */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-              {/* Item Inward (Pickup / Supplier) */}
-              <div className="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#00254f] flex items-center gap-1.5">
-                    <User className="w-3.5 h-3.5 text-blue-600" /> Item Inward (Pickup / Supplier)
-                  </h4>
-                  {tripBill && (
-                    <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700">
-                      Bill: {tripBill.purchaseNumber}
-                    </span>
-                  )}
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
-                  <div className="sm:col-span-2">
-                    <span className="block text-[11px] text-slate-500">Supplier Party</span>
-                    <span className="font-bold text-slate-900">
-                      {tripSupplier?.partyName || '—'}
-                      {tripSupplier?.isSelf && (
-                        <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-[#00254f] text-white">SELF</span>
-                      )}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-[11px] text-slate-500">Inward Date</span>
-                    <span className="font-semibold text-slate-800">{formatDate(tripTxn.inwardDate)}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[11px] text-slate-500">Item &amp; Qty</span>
-                    <span className="font-bold text-slate-800">
-                      {tripTxn.itemName} • {formatNumber(tripTxn.quantity, 2)} {tripTxn.unit}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-[11px] text-slate-500">Inward Rate</span>
-                    <span className="font-semibold text-slate-800">{formatINR(tripTxn.inwardRate, true)} / {tripTxn.unit}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[11px] text-slate-500">Loading Charges</span>
-                    <span className="font-semibold text-slate-800">{formatINR(tripTxn.loadingCharges, true)}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[11px] text-slate-500">Inward Total</span>
-                    <span className="text-sm font-extrabold text-[#00254f]">{formatINR(tripTxn.inwardTotal, true)}</span>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <span className="block text-[11px] text-slate-500">Inward Payment Mode</span>
-                    <span className="font-semibold text-slate-800">{tripTxn.inwardPaymentMode}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Item Outward (Drop / Customer) */}
-              <div className="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
-                    <Receipt className="w-3.5 h-3.5 text-emerald-600" /> Item Outward (Drop / Customer)
-                  </h4>
-                  {tripInvoice && (
-                    <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700">
-                      Inv: {tripInvoice.invoiceNumber}
-                    </span>
-                  )}
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
-                  <div className="sm:col-span-2">
-                    <span className="block text-[11px] text-slate-500">Customer Party</span>
-                    <span className="font-bold text-slate-900">
-                      {tripCustomer?.partyName || '—'}
-                      {tripCustomer?.isSelf && (
-                        <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-[#fe7702] text-white">SELF</span>
-                      )}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-[11px] text-slate-500">Outward Date</span>
-                    <span className="font-semibold text-slate-800">{formatDate(tripTxn.outwardDate)}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[11px] text-slate-500">Item &amp; Qty (Locked)</span>
-                    <span className="font-bold text-slate-800">
-                      {tripTxn.itemName} • {formatNumber(tripTxn.quantity, 2)} {tripTxn.unit}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-[11px] text-slate-500">Outward Selling Rate</span>
-                    <span className="font-semibold text-slate-800">{formatINR(tripTxn.outwardRate, true)} / {tripTxn.unit}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[11px] text-slate-500">Outward Slip No</span>
-                    <span className="font-mono font-semibold text-slate-800">{tripTxn.outwardSlipNo || '—'}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[11px] text-slate-500">Outward Total</span>
-                    <span className="text-sm font-extrabold text-emerald-700">{formatINR(tripTxn.outwardTotal, true)}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[11px] text-slate-500">Outward Payment</span>
-                    <span className="font-semibold text-slate-800">{tripTxn.outwardPaymentMode}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[11px] text-slate-500">Outward Remark</span>
-                    <span className="font-medium text-slate-700">{tripTxn.outwardRemarks || '—'}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Trip Expenses Breakdown Table */}
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-              <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
-                  Trip Expenses Breakdown ({tripTxn.expenses.length} items)
-                </h4>
-                <span className="text-xs font-extrabold text-rose-600">
-                  Total Expenses: {formatINR(tripTxn.totalExpense, true)}
-                </span>
-              </div>
-              {tripTxn.expenses.length === 0 ? (
-                <p className="px-4 py-3 text-xs text-slate-400">No extra trip expenses were logged for this trip.</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50/70 border-b border-slate-100 text-[10px] font-bold uppercase text-slate-500">
-                        <th className="px-3 py-2">#</th>
-                        <th className="px-3 py-2">Expense Detail</th>
-                        <th className="px-3 py-2">Remark</th>
-                        <th className="px-3 py-2">Party</th>
-                        <th className="px-3 py-2">Payment Mode</th>
-                        <th className="px-3 py-2 text-right">Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {tripTxn.expenses.map((ex, idx) => {
-                        const expParty = ex.partyId
-                          ? state.parties.find((p) => p.id === ex.partyId)?.partyName || '—'
-                          : '—';
-                        return (
-                          <tr key={ex.id}>
-                            <td className="px-3 py-2 font-mono text-slate-500">{ex.lineNo || idx + 1}</td>
-                            <td className="px-3 py-2 font-semibold text-slate-900">{ex.expenseTopic}</td>
-                            <td className="px-3 py-2 text-slate-600">{ex.remark || '—'}</td>
-                            <td className="px-3 py-2 text-slate-700">{expParty}</td>
-                            <td className="px-3 py-2 text-slate-700">{ex.paymentMode}</td>
-                            <td className="px-3 py-2 text-right font-bold text-rose-600">{formatINR(ex.amount, true)}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
 
         {/* ----------------- INWARD TRANSACTION DETAILS ----------------- */}
         {inwardTxn && (

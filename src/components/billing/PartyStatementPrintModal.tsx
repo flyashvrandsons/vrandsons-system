@@ -199,9 +199,7 @@ export const PartyStatementPrintModal: React.FC<PartyStatementPrintModalProps> =
       const totalQty = periodBills.reduce((s, b) => s + b.quantity, 0);
 
       const rows: SimpleDocumentRow[] = periodBills.map((bill) => {
-        const mat =
-          state.products.find((p) => p.id === bill.rawMaterialId) ||
-          state.rawMaterials.find((m) => m.id === bill.rawMaterialId);
+        const mat = state.rawMaterials.find((m) => m.id === bill.rawMaterialId);
         const qtyDec = bill.unit === 'TON' ? 2 : 0;
         return {
           id: bill.id,

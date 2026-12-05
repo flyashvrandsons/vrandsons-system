@@ -34,9 +34,7 @@ export const PurchaseManagementPage: React.FC<PurchaseManagementPageProps> = ({ 
       .map((bill) => {
         const party = state.parties.find((p) => p.id === bill.partyId);
         const company = state.companies.find((c) => c.id === bill.companyId);
-        const material =
-          state.products.find((p) => p.id === bill.rawMaterialId) ||
-          state.rawMaterials.find((m) => m.id === bill.rawMaterialId);
+        const material = state.rawMaterials.find((m) => m.id === bill.rawMaterialId);
         const fin = getPurchaseBillFinancials(state, bill);
         return {
           bill,
@@ -181,8 +179,8 @@ export const PurchaseManagementPage: React.FC<PurchaseManagementPageProps> = ({ 
               ))}
             </select>
             <select value={materialFilter} onChange={(e) => setMaterialFilter(e.target.value)} className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl">
-              <option value="All">All Items</option>
-              {state.products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              <option value="All">All Materials</option>
+              {state.rawMaterials.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
             <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl">
               <option value="All">All Status</option>
@@ -210,9 +208,7 @@ export const PurchaseManagementPage: React.FC<PurchaseManagementPageProps> = ({ 
         {detailBill && (() => {
           const party = state.parties.find((p) => p.id === detailBill.partyId);
           const company = state.companies.find((c) => c.id === detailBill.companyId);
-          const mat =
-            state.products.find((p) => p.id === detailBill.rawMaterialId) ||
-            state.rawMaterials.find((m) => m.id === detailBill.rawMaterialId);
+          const mat = state.rawMaterials.find((m) => m.id === detailBill.rawMaterialId);
           const fin = getPurchaseBillFinancials(state, detailBill);
           const linkedPayments = state.supplierPayments.filter((p) =>
             p.allocations.some((a) => a.purchaseBillId === detailBill.id)

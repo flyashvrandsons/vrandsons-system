@@ -24,10 +24,10 @@ CREATE TABLE IF NOT EXISTS business_settings (
     bank_account_no TEXT DEFAULT '38920192831',
     bank_ifsc TEXT DEFAULT 'SBIN0001234',
     upi_id TEXT DEFAULT 'flyashbricks@sbi',
-    product_units JSONB DEFAULT '["KG", "TON", "NOS", "PCS", "Bricks"]'::jsonb,
+    product_units JSONB DEFAULT '["PCS", "Bricks", "TON", "NOS", "KG"]'::jsonb,
     sales_rate_units JSONB DEFAULT '["Per 1000 Bricks", "Per Brick", "Per NOS", "Per TON", "Per KG"]'::jsonb,
     purchase_rate_units JSONB DEFAULT '["Per TON", "Per MT", "Per Brass", "Per KG"]'::jsonb,
-    payment_modes JSONB DEFAULT '["Credit / Pending", "Cash", "UPI", "Bank Transfer", "Cheque", "Aangadiyu", "Other"]'::jsonb,
+    payment_modes JSONB DEFAULT '["Bank Transfer", "Cash", "UPI", "Cheque", "Aangadiyu", "Other"]'::jsonb,
     vehicle_expense_categories JSONB DEFAULT '["Fuel", "Maintenance", "Driver Allowance", "Toll", "Insurance", "RTO", "Tyre", "Manage", "Other"]'::jsonb,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
@@ -71,7 +71,6 @@ CREATE TABLE IF NOT EXISTS parties (
     pin_code TEXT DEFAULT '',
     credit_limit NUMERIC DEFAULT 0,
     payment_terms_days INTEGER DEFAULT 15,
-    is_self BOOLEAN NOT NULL DEFAULT false,
     remarks TEXT DEFAULT '',
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
@@ -139,7 +138,7 @@ CREATE TABLE IF NOT EXISTS inward_transactions (
     date DATE NOT NULL,
     financial_year TEXT NOT NULL,
     party_id TEXT NOT NULL REFERENCES parties(id) ON DELETE RESTRICT,
-    raw_material_id TEXT NOT NULL,
+    raw_material_id TEXT NOT NULL REFERENCES raw_materials(id) ON DELETE RESTRICT,
     quantity NUMERIC NOT NULL,
     unit TEXT NOT NULL,
     normalized_kg NUMERIC NOT NULL,
@@ -195,7 +194,7 @@ CREATE TABLE IF NOT EXISTS production_transactions (
     batch_number TEXT UNIQUE NOT NULL,
     date DATE NOT NULL,
     financial_year TEXT NOT NULL,
-    raw_material_id TEXT,
+    raw_material_id TEXT REFERENCES raw_materials(id) ON DELETE SET NULL,
     raw_material_consumed NUMERIC DEFAULT 0,
     consumption_unit TEXT DEFAULT 'TON',
     normalized_consumed_kg NUMERIC DEFAULT 0,
@@ -215,7 +214,7 @@ CREATE TABLE IF NOT EXISTS outward_transactions (
     financial_year TEXT NOT NULL,
     party_id TEXT NOT NULL REFERENCES parties(id) ON DELETE RESTRICT,
     delivery_address_id TEXT REFERENCES party_addresses(id) ON DELETE SET NULL,
-    product_id TEXT NOT NULL,
+    product_id TEXT NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
     quantity NUMERIC NOT NULL,
     unit TEXT NOT NULL DEFAULT 'PCS',
     selling_rate NUMERIC NOT NULL,
@@ -371,84 +370,6 @@ CREATE TABLE IF NOT EXISTS machinery_costs (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
--- 20. DRIVERS MASTER
-CREATE TABLE IF NOT EXISTS drivers (
-    id TEXT PRIMARY KEY,
-    driver_code TEXT UNIQUE NOT NULL,
-    name TEXT NOT NULL,
-    mobile TEXT DEFAULT '',
-    license_number TEXT DEFAULT '',
-    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Inactive')),
-    remarks TEXT DEFAULT '',
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
-);
-
--- 21. TRIP EXPENSE TOPICS MASTER
-CREATE TABLE IF NOT EXISTS trip_expense_topics (
-    id TEXT PRIMARY KEY,
-    name TEXT UNIQUE NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
-);
-
-INSERT INTO trip_expense_topics (id, name) VALUES
-  ('tet_diesel', 'Diesel / Fuel'),
-  ('tet_toll', 'Toll Tax'),
-  ('tet_driver', 'Driver Allowance / Bhattha'),
-  ('tet_loading', 'Loading / Unloading'),
-  ('tet_rto', 'RTO / Police / Entry'),
-  ('tet_repair', 'Repair / Puncture'),
-  ('tet_other', 'Other')
-ON CONFLICT (name) DO NOTHING;
-
--- 22. UNIFIED ITEM INWARD-OUTWARD TRIP ENTRIES
-CREATE TABLE IF NOT EXISTS trip_entries (
-    id TEXT PRIMARY KEY,
-    book_no TEXT NOT NULL,
-    trip_no INTEGER NOT NULL,
-    inward_slip_no TEXT DEFAULT '',
-    outward_slip_no TEXT DEFAULT '',
-    vehicle_id TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
-    vehicle_number TEXT DEFAULT '',
-    driver_id TEXT REFERENCES drivers(id) ON DELETE SET NULL,
-    driver_name TEXT DEFAULT '',
-    supplier_party_id TEXT REFERENCES parties(id) ON DELETE RESTRICT,
-    inward_date DATE NOT NULL,
-    item_id TEXT NOT NULL,
-    item_name TEXT NOT NULL,
-    unit TEXT NOT NULL DEFAULT 'TON',
-    quantity NUMERIC NOT NULL DEFAULT 0,
-    inward_rate NUMERIC NOT NULL DEFAULT 0,
-    loading_charges NUMERIC NOT NULL DEFAULT 0,
-    inward_total NUMERIC NOT NULL DEFAULT 0,
-    inward_payment_mode TEXT NOT NULL DEFAULT 'Credit / Pending',
-    customer_party_id TEXT REFERENCES parties(id) ON DELETE RESTRICT,
-    outward_date DATE NOT NULL,
-    outward_rate NUMERIC NOT NULL DEFAULT 0,
-    outward_total NUMERIC NOT NULL DEFAULT 0,
-    outward_payment_mode TEXT NOT NULL DEFAULT 'Credit / Pending',
-    outward_remarks TEXT DEFAULT '',
-    total_expense NUMERIC NOT NULL DEFAULT 0,
-    purchase_bill_id TEXT DEFAULT '',
-    inward_tx_id TEXT DEFAULT '',
-    sales_invoice_id TEXT DEFAULT '',
-    outward_tx_id TEXT DEFAULT '',
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
-    UNIQUE(book_no, trip_no)
-);
-
--- 23. TRIP EXPENSE LINE ITEMS
-CREATE TABLE IF NOT EXISTS trip_expenses (
-    id TEXT PRIMARY KEY,
-    trip_id TEXT NOT NULL REFERENCES trip_entries(id) ON DELETE CASCADE,
-    line_no INTEGER NOT NULL DEFAULT 1,
-    expense_topic TEXT NOT NULL,
-    amount NUMERIC NOT NULL DEFAULT 0,
-    remark TEXT DEFAULT '',
-    party_id TEXT REFERENCES parties(id) ON DELETE SET NULL,
-    payment_mode TEXT NOT NULL DEFAULT 'Cash',
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
-);
-
 -- ==============================================================================
 -- INDEXES FOR MAXIMUM SEARCH & REPORT SPEED
 -- ==============================================================================
@@ -465,9 +386,6 @@ CREATE INDEX IF NOT EXISTS idx_vehicle_expenses_vehicle_id ON vehicle_expenses(v
 CREATE INDEX IF NOT EXISTS idx_machines_purchase_date ON machines(purchase_date);
 CREATE INDEX IF NOT EXISTS idx_machinery_costs_machine_id ON machinery_costs(machine_id);
 CREATE INDEX IF NOT EXISTS idx_machinery_costs_date ON machinery_costs(date);
-CREATE INDEX IF NOT EXISTS idx_trip_entries_book_trip ON trip_entries(book_no, trip_no);
-CREATE INDEX IF NOT EXISTS idx_trip_entries_inward_date ON trip_entries(inward_date);
-CREATE INDEX IF NOT EXISTS idx_trip_expenses_trip_id ON trip_expenses(trip_id);
 
 -- ==============================================================================
 -- ROW LEVEL SECURITY (RLS) - ADMIN ACCESS & CLEAN DELETION
@@ -492,10 +410,6 @@ ALTER TABLE vehicle_expenses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE stock_adjustments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE machines ENABLE ROW LEVEL SECURITY;
 ALTER TABLE machinery_costs ENABLE ROW LEVEL SECURITY;
-ALTER TABLE drivers ENABLE ROW LEVEL SECURITY;
-ALTER TABLE trip_expense_topics ENABLE ROW LEVEL SECURITY;
-ALTER TABLE trip_entries ENABLE ROW LEVEL SECURITY;
-ALTER TABLE trip_expenses ENABLE ROW LEVEL SECURITY;
 
 -- Allow full read, insert, update, and hard delete access for authenticated / service operations
 DO $$ 
@@ -522,29 +436,5 @@ END $$;
 DO $$
 BEGIN
     ALTER PUBLICATION supabase_realtime ADD TABLE machinery_costs;
-EXCEPTION WHEN OTHERS THEN NULL;
-END $$;
-
-DO $$
-BEGIN
-    ALTER PUBLICATION supabase_realtime ADD TABLE drivers;
-EXCEPTION WHEN OTHERS THEN NULL;
-END $$;
-
-DO $$
-BEGIN
-    ALTER PUBLICATION supabase_realtime ADD TABLE trip_expense_topics;
-EXCEPTION WHEN OTHERS THEN NULL;
-END $$;
-
-DO $$
-BEGIN
-    ALTER PUBLICATION supabase_realtime ADD TABLE trip_entries;
-EXCEPTION WHEN OTHERS THEN NULL;
-END $$;
-
-DO $$
-BEGIN
-    ALTER PUBLICATION supabase_realtime ADD TABLE trip_expenses;
 EXCEPTION WHEN OTHERS THEN NULL;
 END $$;

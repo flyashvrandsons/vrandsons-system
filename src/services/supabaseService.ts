@@ -20,10 +20,6 @@ import {
   Machine,
   MachineryCost,
   MachineryCostCategory,
-  Driver,
-  TripExpenseTopic,
-  TripEntry,
-  TripExpenseLine,
   PaymentMode,
   StockAdjustment,
   BusinessSettings,
@@ -51,7 +47,6 @@ export interface RemoteLoadResult {
   partial: Partial<ERPState>;
   hasRemoteBusinessData: boolean;
   machineryTablesMissing?: boolean;
-  tripsTablesMissing?: boolean;
 }
 
 function isMissingTableError(error: unknown): boolean {
@@ -115,10 +110,6 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
       settingsRes,
       machinesRes,
       machineryCostsRes,
-      driversRes,
-      tripTopicsRes,
-      tripEntriesRes,
-      tripExpensesRes,
     ] = await Promise.all([
       supabase.from('companies').select('*'),
       supabase.from('parties').select('*'),
@@ -139,10 +130,6 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
       supabase.from('business_settings').select('*').limit(1),
       supabase.from('machines').select('*'),
       supabase.from('machinery_costs').select('*'),
-      supabase.from('drivers').select('*'),
-      supabase.from('trip_expense_topics').select('*'),
-      supabase.from('trip_entries').select('*'),
-      supabase.from('trip_expenses').select('*'),
     ]);
 
     const machineryTablesMissing = Boolean(
@@ -153,19 +140,6 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
     const machineryHardErr =
       (!isMissingTableError(machinesRes.error) ? machinesRes.error : null) ||
       (!isMissingTableError(machineryCostsRes.error) ? machineryCostsRes.error : null);
-
-    const tripsTablesMissing = Boolean(
-      (driversRes.error && isMissingTableError(driversRes.error)) ||
-        (tripTopicsRes.error && isMissingTableError(tripTopicsRes.error)) ||
-        (tripEntriesRes.error && isMissingTableError(tripEntriesRes.error)) ||
-        (tripExpensesRes.error && isMissingTableError(tripExpensesRes.error))
-    );
-
-    const tripsHardErr =
-      (!isMissingTableError(driversRes.error) ? driversRes.error : null) ||
-      (!isMissingTableError(tripTopicsRes.error) ? tripTopicsRes.error : null) ||
-      (!isMissingTableError(tripEntriesRes.error) ? tripEntriesRes.error : null) ||
-      (!isMissingTableError(tripExpensesRes.error) ? tripExpensesRes.error : null);
 
     const firstErr =
       companiesRes.error ||
@@ -185,8 +159,7 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
       vehicleExpensesRes.error ||
       stockAdjustmentsRes.error ||
       settingsRes.error ||
-      machineryHardErr ||
-      tripsHardErr;
+      machineryHardErr;
 
     if (firstErr) {
       reportError('Load database state', firstErr);
@@ -223,8 +196,7 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
       city: p.city || '',
       state: p.state || 'Gujarat',
       pinCode: p.pin_code || '',
-      isSelf: Boolean(p.is_self) || String(p.remarks || '').includes('[SELF_PARTY]'),
-      remarks: String(p.remarks || '').replace(/\s*\[SELF_PARTY\]/g, '').trim(),
+      remarks: p.remarks || '',
       status: 'Active',
       createdAt: p.created_at?.slice(0, 10) || new Date().toISOString().slice(0, 10),
     }));
@@ -600,96 +572,6 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
           }))
           .sort((a, b) => b.date.localeCompare(a.date));
 
-    const drivers: Driver[] = tripsTablesMissing
-      ? []
-      : (driversRes.data || [])
-          .map((d: any) => ({
-            id: d.id,
-            driverCode: d.driver_code,
-            name: d.name,
-            mobile: d.mobile || '',
-            licenseNumber: d.license_number || '',
-            status: (d.status || 'Active') as Driver['status'],
-            remarks: d.remarks || '',
-            createdAt: d.created_at?.slice(0, 10) || new Date().toISOString().slice(0, 10),
-          }))
-          .sort((a, b) => a.driverCode.localeCompare(b.driverCode));
-
-    const tripExpenseTopics: TripExpenseTopic[] = tripsTablesMissing
-      ? []
-      : (tripTopicsRes.data || [])
-          .map((t: any) => ({
-            id: t.id,
-            name: t.name,
-          }))
-          .sort((a, b) => a.name.localeCompare(b.name));
-
-    const tripExpensesByTrip = new Map<string, TripExpenseLine[]>();
-    if (!tripsTablesMissing) {
-      for (const te of tripExpensesRes.data || []) {
-        const list = tripExpensesByTrip.get(te.trip_id) || [];
-        list.push({
-          id: te.id,
-          tripId: te.trip_id,
-          lineNo: Number(te.line_no || list.length + 1),
-          expenseTopic: te.expense_topic || 'Other',
-          amount: Number(te.amount || 0),
-          remark: te.remark || '',
-          partyId: te.party_id || null,
-          paymentMode: (te.payment_mode || 'Cash') as PaymentMode,
-        });
-        tripExpensesByTrip.set(te.trip_id, list);
-      }
-      for (const list of tripExpensesByTrip.values()) {
-        list.sort((a, b) => a.lineNo - b.lineNo);
-      }
-    }
-
-    const tripEntries: TripEntry[] = tripsTablesMissing
-      ? []
-      : (tripEntriesRes.data || [])
-          .map((tr: any) => {
-            const exps = tripExpensesByTrip.get(tr.id) || [];
-            return {
-              id: tr.id,
-              bookNo: tr.book_no,
-              tripNo: Number(tr.trip_no || 1),
-              inwardSlipNo: tr.inward_slip_no || '',
-              outwardSlipNo: tr.outward_slip_no || '',
-              vehicleId: tr.vehicle_id || null,
-              vehicleNumber: tr.vehicle_number || '',
-              driverId: tr.driver_id || null,
-              driverName: tr.driver_name || '',
-              supplierPartyId: tr.supplier_party_id || '',
-              inwardDate: tr.inward_date,
-              itemId: tr.item_id,
-              itemName: tr.item_name || '',
-              unit: tr.unit || 'TON',
-              quantity: Number(tr.quantity || 0),
-              inwardRate: Number(tr.inward_rate || 0),
-              loadingCharges: Number(tr.loading_charges || 0),
-              inwardTotal: Number(tr.inward_total || 0),
-              inwardPaymentMode: (tr.inward_payment_mode || 'Credit / Pending') as PaymentMode,
-              customerPartyId: tr.customer_party_id || '',
-              outwardDate: tr.outward_date,
-              outwardRate: Number(tr.outward_rate || 0),
-              outwardTotal: Number(tr.outward_total || 0),
-              outwardPaymentMode: (tr.outward_payment_mode || 'Credit / Pending') as PaymentMode,
-              outwardRemarks: tr.outward_remarks || '',
-              totalExpense: Number(tr.total_expense || exps.reduce((s, e) => s + e.amount, 0)),
-              expenses: exps,
-              purchaseBillId: tr.purchase_bill_id || undefined,
-              inwardTxId: tr.inward_tx_id || undefined,
-              salesInvoiceId: tr.sales_invoice_id || undefined,
-              outwardTxId: tr.outward_tx_id || undefined,
-              createdAt: tr.created_at?.slice(0, 10) || tr.inward_date,
-            };
-          })
-          .sort((a, b) => {
-            const dateCmp = b.inwardDate.localeCompare(a.inwardDate);
-            return dateCmp !== 0 ? dateCmp : b.tripNo - a.tripNo;
-          });
-
     let settingsPatch: Partial<BusinessSettings> | undefined;
     if (settingsRes.data && settingsRes.data[0]) {
       const s = settingsRes.data[0];
@@ -732,15 +614,12 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
         vehicleExpenses.length +
         machines.length +
         machineryCosts.length +
-        drivers.length +
-        tripEntries.length +
         stockAdjustments.length >
       0;
 
     return {
       hasRemoteBusinessData,
       machineryTablesMissing,
-      tripsTablesMissing,
       partial: {
         companies,
         parties,
@@ -759,9 +638,6 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
         vehicleExpenses,
         machines,
         machineryCosts,
-        drivers,
-        ...(tripExpenseTopics.length > 0 ? { tripExpenseTopics } : {}),
-        tripEntries,
         stockAdjustments,
         ...(settingsPatch ? { settings: settingsPatch as BusinessSettings } : {}),
       },
@@ -817,8 +693,7 @@ export function upsertPartyInSupabase(party: Party): Promise<boolean> {
   if (!isSupabaseConfigured) return Promise.resolve(false);
   return queueDbWrite(async () => {
     try {
-      const cleanRemarks = (party.remarks || '').replace(/\s*\[SELF_PARTY\]/g, '').trim();
-      const baseRow = {
+      const { error } = await supabase.from('parties').upsert({
         id: party.id,
         party_code: party.partyCode,
         name: party.partyName,
@@ -832,16 +707,8 @@ export function upsertPartyInSupabase(party: Party): Promise<boolean> {
         city: party.city || '',
         state: party.state || 'Gujarat',
         pin_code: party.pinCode || '',
-        remarks: party.isSelf ? `${cleanRemarks} [SELF_PARTY]`.trim() : cleanRemarks,
-      };
-      let { error } = await supabase.from('parties').upsert({
-        ...baseRow,
-        is_self: Boolean(party.isSelf),
+        remarks: party.remarks || '',
       });
-      if (error && String(error.message || '').toLowerCase().includes('is_self')) {
-        const retry = await supabase.from('parties').upsert(baseRow);
-        error = retry.error;
-      }
       if (error) {
         reportError('Save party', error);
         return false;
@@ -880,30 +747,32 @@ export function upsertPartyAddressInSupabase(addr: PartyAddress): Promise<boolea
   });
 }
 
-export async function upsertRawMaterialInSupabase(rm: RawMaterial): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  try {
-    const { error } = await supabase.from('raw_materials').upsert({
-      id: rm.id,
-      code: rm.code,
-      name: rm.name,
-      category: rm.category || 'Flyash',
-      default_unit: rm.preferredUnit || 'TON',
-      opening_stock_kg: rm.openingStockKg || 0,
-      min_stock_kg: rm.minStockKg || 0,
-      standard_rate_per_kg: (rm.defaultRatePerTon || 0) / 1000,
-      is_active: rm.status === 'Active',
-      remarks: rm.description || '',
-    });
-    if (error) {
-      reportError('Save raw material', error);
+export function upsertRawMaterialInSupabase(rm: RawMaterial): Promise<boolean> {
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const { error } = await supabase.from('raw_materials').upsert({
+        id: rm.id,
+        code: rm.code,
+        name: rm.name,
+        category: rm.category || 'Flyash',
+        default_unit: rm.preferredUnit || 'TON',
+        opening_stock_kg: rm.openingStockKg || 0,
+        min_stock_kg: rm.minStockKg || 0,
+        standard_rate_per_kg: (rm.defaultRatePerTon || 0) / 1000,
+        is_active: rm.status === 'Active',
+        remarks: rm.description || '',
+      });
+      if (error) {
+        reportError('Save raw material', error);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      reportError('Save raw material', e);
       return false;
     }
-    return true;
-  } catch (e) {
-    reportError('Save raw material', e);
-    return false;
-  }
+  });
 }
 
 export function upsertProductInSupabase(product: Product): Promise<boolean> {
@@ -925,19 +794,6 @@ export function upsertProductInSupabase(product: Product): Promise<boolean> {
         reportError('Save product', error);
         return false;
       }
-      // Mirror unified item silently to raw_materials table as well to satisfy legacy FK if present
-      await supabase.from('raw_materials').upsert({
-        id: product.id,
-        code: `ITM-${product.code}`,
-        name: product.name,
-        category: product.category || 'Unified Item',
-        default_unit: product.unit === 'KG' || product.unit === 'TON' ? product.unit : 'TON',
-        opening_stock_kg: 0,
-        min_stock_kg: 0,
-        standard_rate_per_kg: 0,
-        is_active: product.status === 'Active',
-        remarks: product.description || '',
-      });
       return true;
     } catch (e) {
       reportError('Save product', e);
@@ -1300,125 +1156,6 @@ export function upsertMachineryCostInSupabase(mc: MachineryCost): Promise<boolea
   });
 }
 
-export function upsertDriverInSupabase(driver: Driver): Promise<boolean> {
-  if (!isSupabaseConfigured) return Promise.resolve(false);
-  return queueDbWrite(async () => {
-    try {
-      const { error } = await supabase.from('drivers').upsert({
-        id: driver.id,
-        driver_code: driver.driverCode,
-        name: driver.name,
-        mobile: driver.mobile || '',
-        license_number: driver.licenseNumber || '',
-        status: driver.status || 'Active',
-        remarks: driver.remarks || '',
-      });
-      if (error) {
-        reportError('Save driver', error);
-        return false;
-      }
-      return true;
-    } catch (e) {
-      reportError('Save driver', e);
-      return false;
-    }
-  });
-}
-
-export function upsertTripExpenseTopicInSupabase(topic: TripExpenseTopic): Promise<boolean> {
-  if (!isSupabaseConfigured) return Promise.resolve(false);
-  return queueDbWrite(async () => {
-    try {
-      const { error } = await supabase.from('trip_expense_topics').upsert({
-        id: topic.id,
-        name: topic.name,
-      });
-      if (error) {
-        reportError('Save expense topic', error);
-        return false;
-      }
-      return true;
-    } catch (e) {
-      reportError('Save expense topic', e);
-      return false;
-    }
-  });
-}
-
-export function upsertTripEntryInSupabase(trip: TripEntry): Promise<boolean> {
-  if (!isSupabaseConfigured) return Promise.resolve(false);
-  return queueDbWrite(async () => {
-    try {
-      const { error: tripErr } = await supabase.from('trip_entries').upsert({
-        id: trip.id,
-        book_no: trip.bookNo,
-        trip_no: trip.tripNo,
-        inward_slip_no: trip.inwardSlipNo || '',
-        outward_slip_no: trip.outwardSlipNo || '',
-        vehicle_id: trip.vehicleId || null,
-        vehicle_number: trip.vehicleNumber || '',
-        driver_id: trip.driverId || null,
-        driver_name: trip.driverName || '',
-        supplier_party_id: trip.supplierPartyId || null,
-        inward_date: trip.inwardDate,
-        item_id: trip.itemId,
-        item_name: trip.itemName,
-        unit: trip.unit,
-        quantity: Number(trip.quantity || 0),
-        inward_rate: Number(trip.inwardRate || 0),
-        loading_charges: Number(trip.loadingCharges || 0),
-        inward_total: Number(trip.inwardTotal || 0),
-        inward_payment_mode: trip.inwardPaymentMode || 'Credit / Pending',
-        customer_party_id: trip.customerPartyId || null,
-        outward_date: trip.outwardDate,
-        outward_rate: Number(trip.outwardRate || 0),
-        outward_total: Number(trip.outwardTotal || 0),
-        outward_payment_mode: trip.outwardPaymentMode || 'Credit / Pending',
-        outward_remarks: trip.outwardRemarks || '',
-        total_expense: Number(trip.totalExpense || 0),
-        purchase_bill_id: trip.purchaseBillId || '',
-        inward_tx_id: trip.inwardTxId || '',
-        sales_invoice_id: trip.salesInvoiceId || '',
-        outward_tx_id: trip.outwardTxId || '',
-      });
-      if (tripErr) {
-        reportError('Save trip entry', tripErr);
-        return false;
-      }
-
-      // Replace trip expenses atomically for this trip
-      const { error: delExpErr } = await supabase.from('trip_expenses').delete().eq('trip_id', trip.id);
-      if (delExpErr) {
-        reportError('Reset trip expenses', delExpErr);
-        return false;
-      }
-
-      if (trip.expenses && trip.expenses.length > 0) {
-        const { error: insExpErr } = await supabase.from('trip_expenses').insert(
-          trip.expenses.map((ex, idx) => ({
-            id: ex.id,
-            trip_id: trip.id,
-            line_no: ex.lineNo || idx + 1,
-            expense_topic: ex.expenseTopic,
-            amount: Number(ex.amount || 0),
-            remark: ex.remark || '',
-            party_id: ex.partyId || null,
-            payment_mode: ex.paymentMode || 'Cash',
-          }))
-        );
-        if (insExpErr) {
-          reportError('Save trip expenses', insExpErr);
-          return false;
-        }
-      }
-      return true;
-    } catch (e) {
-      reportError('Save trip entry', e);
-      return false;
-    }
-  });
-}
-
 export function upsertAdjustmentInSupabase(adj: AdjustmentNote): Promise<boolean> {
   if (!isSupabaseConfigured) return Promise.resolve(false);
   return queueDbWrite(async () => {
@@ -1478,37 +1215,39 @@ export function upsertStockAdjustmentInSupabase(
   });
 }
 
-export async function upsertSettingsInSupabase(settings: BusinessSettings): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  try {
-    const { error } = await supabase.from('business_settings').upsert({
-      id: 'settings_default',
-      company_name: settings.businessName,
-      financial_year: settings.financialYear,
-      invoice_prefix: settings.invoicePrefix || 'INV',
-      purchase_prefix: settings.purchasePrefix || 'BILL',
-      party_prefix: settings.partyPrefix || 'PRT',
-      gstin: settings.gstin || '',
-      pan: settings.gstin ? settings.gstin.slice(2, 12) : '',
-      address: settings.factoryAddress || '',
-      phone: settings.phone || '',
-      email: settings.email || '',
-      bank_name: settings.bankName || '',
-      bank_account_no: settings.accountNumber || '',
-      bank_ifsc: settings.ifscCode || '',
-      product_units: settings.productUnits || ['PCS', 'Bricks', 'TON', 'NOS', 'KG'],
-      payment_modes: settings.paymentModes || ['Bank Transfer', 'Cash', 'UPI', 'Cheque', 'Aangadiyu', 'Other'],
-      updated_at: new Date().toISOString(),
-    });
-    if (error) {
-      reportError('Save settings', error);
+export function upsertSettingsInSupabase(settings: BusinessSettings): Promise<boolean> {
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const { error } = await supabase.from('business_settings').upsert({
+        id: 'settings_default',
+        company_name: settings.businessName,
+        financial_year: settings.financialYear,
+        invoice_prefix: settings.invoicePrefix || 'INV',
+        purchase_prefix: settings.purchasePrefix || 'BILL',
+        party_prefix: settings.partyPrefix || 'PRT',
+        gstin: settings.gstin || '',
+        pan: settings.gstin ? settings.gstin.slice(2, 12) : '',
+        address: settings.factoryAddress || '',
+        phone: settings.phone || '',
+        email: settings.email || '',
+        bank_name: settings.bankName || '',
+        bank_account_no: settings.accountNumber || '',
+        bank_ifsc: settings.ifscCode || '',
+        product_units: settings.productUnits || ['PCS', 'Bricks', 'TON', 'NOS', 'KG'],
+        payment_modes: settings.paymentModes || ['Bank Transfer', 'Cash', 'UPI', 'Cheque', 'Aangadiyu', 'Other'],
+        updated_at: new Date().toISOString(),
+      });
+      if (error) {
+        reportError('Save settings', error);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      reportError('Save settings', e);
       return false;
     }
-    return true;
-  } catch (e) {
-    reportError('Save settings', e);
-    return false;
-  }
+  });
 }
 
 // --------------------------------------------------------------------------
@@ -1535,8 +1274,6 @@ export async function syncAllLocalStateToSupabase(localState: ERPState): Promise
       localState.vehicleExpenses.length +
       (localState.machines || []).length +
       (localState.machineryCosts || []).length +
-      (localState.drivers || []).length +
-      (localState.tripEntries || []).length +
       localState.stockAdjustments.length >
     0;
 
@@ -1593,12 +1330,6 @@ export async function syncAllLocalStateToSupabase(localState: ERPState): Promise
   }
   for (const mc of localState.machineryCosts || []) {
     await upsertMachineryCostInSupabase(mc);
-  }
-  for (const dr of localState.drivers || []) {
-    await upsertDriverInSupabase(dr);
-  }
-  for (const tr of localState.tripEntries || []) {
-    await upsertTripEntryInSupabase(tr);
   }
   for (const sa of localState.stockAdjustments) {
     const itemName =

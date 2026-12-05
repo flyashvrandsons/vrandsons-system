@@ -63,7 +63,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Inventory Management',
     icon: <Boxes className="w-4 h-4" />,
     children: [
-      { label: 'Item Inward-Outward', to: '/inventory/register' },
+      { label: 'Inward & Outward Register', to: '/inventory/register' },
       { label: 'Stock Movement History', to: '/inventory/movements' },
     ],
   },
@@ -100,7 +100,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'Credit & Debit Notes', to: '/accounts/adjustments' },
     ],
   },
-  { id: 'products', label: 'Items', icon: <Package className="w-4 h-4" />, to: '/items' },
+  { id: 'products', label: 'Products', icon: <Package className="w-4 h-4" />, to: '/products' },
   {
     id: 'purchases',
     label: 'Purchase Management',
@@ -780,9 +780,11 @@ export const AppLayout: React.FC = () => {
                       Operations & Billing
                     </p>
                     {[
-                      { label: 'Item Inward-Outward Trip', to: '/inventory/register?new=1', icon: <Boxes className="w-4 h-4 text-[#00254f]" /> },
+                      { label: 'Add Inward (Purchase)', to: '/inventory/register?new=inward', icon: <Boxes className="w-4 h-4 text-blue-600" /> },
+                      { label: 'Add Outward / Sale', to: '/inventory/register?new=outward', icon: <Package className="w-4 h-4 text-emerald-600" /> },
                       { label: 'Add Production Batch', to: '/production/history?new=1', icon: <Factory className="w-4 h-4 text-amber-600" /> },
-                      { label: 'Add Item', to: '/items', icon: <Package className="w-4 h-4 text-emerald-600" /> },
+                      { label: 'Create Sales Invoice', to: '/inventory/register?new=outward', icon: <Receipt className="w-4 h-4 text-blue-600" /> },
+                      { label: 'Create Purchase Bill', to: '/inventory/register?new=inward', icon: <FileText className="w-4 h-4 text-indigo-600" /> },
                       { label: 'Record Customer Receipt', to: '/sales/payments?new=1', icon: <Wallet className="w-4 h-4 text-emerald-600" /> },
                       { label: 'Record Supplier Payment', to: '/purchases/payments?new=1', icon: <Wallet className="w-4 h-4 text-rose-600" /> },
                       { label: 'Add Customer / Supplier', to: '/parties?new=1', icon: <Users className="w-4 h-4 text-violet-600" /> },

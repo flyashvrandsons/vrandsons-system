@@ -46,7 +46,6 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
   const [city, setCity] = useState('');
   const [stateName, setStateName] = useState('Gujarat');
   const [pinCode, setPinCode] = useState('');
-  const [isSelf, setIsSelf] = useState(false);
   const [remarks, setRemarks] = useState('');
   const [status, setStatus] = useState<StatusType>('Active');
   const [addressesList, setAddressesList] = useState<DraftAddress[]>([]);
@@ -84,7 +83,6 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
       setCity(editingParty.city);
       setStateName(editingParty.state);
       setPinCode(editingParty.pinCode);
-      setIsSelf(Boolean(editingParty.isSelf));
       setRemarks(editingParty.remarks || '');
       setStatus(editingParty.status);
 
@@ -131,7 +129,6 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
       setCity('');
       setStateName('Gujarat');
       setPinCode('');
-      setIsSelf(false);
       setRemarks('');
       setStatus('Active');
       setAddressesList([
@@ -147,8 +144,7 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
         },
       ]);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, editingParty?.id, defaultType]);
+  }, [open, editingParty, defaultType, state.companies, state.partyAddresses]);
 
   const addAnotherAddress = () => {
     setAddressesList((prev) => [
@@ -225,7 +221,6 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
         city: city.trim(),
         state: stateName.trim(),
         pinCode: pinCode.trim(),
-        isSelf,
         remarks: remarks.trim() || undefined,
         status,
       });
@@ -267,7 +262,6 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
         city: city.trim(),
         state: stateName.trim(),
         pinCode: pinCode.trim(),
-        isSelf,
         remarks: remarks.trim() || undefined,
         status,
       });

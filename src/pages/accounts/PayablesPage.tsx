@@ -174,9 +174,7 @@ export const PayablesPage: React.FC = () => {
             partyLabel="Supplier Scope"
             partyName={overdueOnly ? 'Overdue Payables Only' : 'All Pending Suppliers'}
             rows={rows.map((r) => {
-              const mat =
-                state.products.find((p) => p.id === r.bill.rawMaterialId) ||
-                state.rawMaterials.find((m) => m.id === r.bill.rawMaterialId);
+              const mat = state.rawMaterials.find((m) => m.id === r.bill.rawMaterialId);
               const dec = r.bill.unit === 'TON' ? 2 : 0;
               return {
                 id: r.bill.id,
