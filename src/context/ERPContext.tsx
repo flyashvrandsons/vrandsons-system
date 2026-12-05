@@ -755,13 +755,83 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { normalizedKg, subtotal, taxableAmount, taxAmount, cgst, sgst, igst, roundOff, finalAmount };
   };
 
+  const resolveOptionalParty = (partyId: string): { party: Party; created: boolean } => {
+    const existing = state.parties.find((pt) => pt.id === partyId);
+    if (existing) return { party: existing, created: false };
+    const fallbackExisting = state.parties.find((pt) => pt.id === 'party_walkin_general');
+    if (fallbackExisting) return { party: fallbackExisting, created: false };
+    const createdParty: Party = {
+      id: 'party_walkin_general',
+      partyCode: 'PRT-GEN',
+      type: 'Both',
+      companyId: null,
+      partyName: 'General / Walk-in Party',
+      contactPerson: '',
+      mobile: '',
+      city: '',
+      state: 'Gujarat',
+      pinCode: '',
+      status: 'Active',
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    return { party: createdParty, created: true };
+  };
+
+  const resolveOptionalRawMaterial = (rmId: string): { rawMaterial: RawMaterial; created: boolean } => {
+    const existing = state.rawMaterials.find((m) => m.id === rmId);
+    if (existing) return { rawMaterial: existing, created: false };
+    const fallbackExisting = state.rawMaterials.find((m) => m.id === 'rm_general_default');
+    if (fallbackExisting) return { rawMaterial: fallbackExisting, created: false };
+    const createdRm: RawMaterial = {
+      id: 'rm_general_default',
+      code: 'RM-GEN',
+      name: 'General Material',
+      category: 'Other',
+      preferredUnit: 'TON',
+      openingStockKg: 0,
+      minStockKg: 0,
+      defaultRatePerTon: 0,
+      status: 'Active',
+    };
+    return { rawMaterial: createdRm, created: true };
+  };
+
+  const resolveOptionalProduct = (productId: string): { product: Product; created: boolean } => {
+    const existing = state.products.find((p) => p.id === productId);
+    if (existing) return { product: existing, created: false };
+    const fallbackExisting = state.products.find((p) => p.id === 'prd_general_default');
+    if (fallbackExisting) return { product: fallbackExisting, created: false };
+    const createdProd: Product = {
+      id: 'prd_general_default',
+      code: 'PRD-GEN',
+      name: 'General Product',
+      category: 'Flyash Bricks',
+      description: '',
+      unit: 'PCS',
+      openingStock: 0,
+      minStock: 0,
+      defaultSellingRate: 0,
+      defaultRateUnit: 'Per Brick',
+      status: 'Active',
+    };
+    return { product: createdProd, created: true };
+  };
+
   const createInwardAndPurchase = (payload: InwardFormPayload): boolean => {
-    const party = state.parties.find((pt) => pt.id === payload.partyId);
-    if (!party) {
-      addToast({ type: 'error', title: 'Select a valid supplier' });
-      return false;
-    }
-    const fy = getFinancialYear(payload.date);
+    const { party, created: partyCreated } = resolveOptionalParty(payload.partyId);
+    const { rawMaterial, created: rmCreated } = resolveOptionalRawMaterial(payload.rawMaterialId);
+    const effectiveDate = payload.date || new Date().toISOString().slice(0, 10);
+    const effectiveDueDate = payload.paymentDueDate || effectiveDate;
+    const normalizedPayload: InwardFormPayload = {
+      ...payload,
+      date: effectiveDate,
+      paymentDueDate: effectiveDueDate,
+      partyId: party.id,
+      rawMaterialId: rawMaterial.id,
+      quantity: Number(payload.quantity) || 0,
+      purchaseRate: Number(payload.purchaseRate) || 0,
+    };
+    const fy = getFinancialYear(effectiveDate);
     const fyShort = fy.replace('FY ', '');
     const inwardNumber = nextDocNumber(
       state.settings.inwardPrefix || 'INW',
@@ -776,37 +846,37 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const inwardId = generateId('inw');
     const billId = generateId('bill');
-    const calc = computePurchaseTotals(payload);
+    const calc = computePurchaseTotals(normalizedPayload);
 
     const inward: InwardTransaction = {
       id: inwardId,
       inwardNumber,
       purchaseBillId: billId,
-      date: payload.date,
+      date: effectiveDate,
       financialYear: fy,
-      partyId: payload.partyId,
+      partyId: party.id,
       companyId: party.companyId,
-      rawMaterialId: payload.rawMaterialId,
-      quantity: payload.quantity,
-      unit: payload.unit,
+      rawMaterialId: rawMaterial.id,
+      quantity: normalizedPayload.quantity,
+      unit: normalizedPayload.unit || rawMaterial.preferredUnit || 'TON',
       normalizedKg: calc.normalizedKg,
-      purchaseRate: payload.purchaseRate,
-      rateUnit: payload.rateUnit,
+      purchaseRate: normalizedPayload.purchaseRate,
+      rateUnit: normalizedPayload.rateUnit,
       subtotal: calc.subtotal,
-      discount: payload.discount,
-      freightCharges: payload.freightCharges,
-      taxPercent: payload.gstMode === 'NONE' ? 0 : payload.taxPercent,
+      discount: normalizedPayload.discount,
+      freightCharges: normalizedPayload.freightCharges,
+      taxPercent: normalizedPayload.gstMode === 'NONE' ? 0 : normalizedPayload.taxPercent,
       taxAmount: calc.taxAmount,
       finalAmount: calc.finalAmount,
-      paymentDueDate: payload.paymentDueDate,
-      vehicleType: payload.vehicleType,
-      vehicleId: payload.vehicleId,
-      vehicleNumber: payload.vehicleNumber,
-      driverName: payload.driverName,
-      challanNumber: payload.challanNumber,
-      factoryDeliveryAddress: payload.factoryDeliveryAddress,
-      deliveryPerson: payload.deliveryPerson,
-      remarks: payload.remarks,
+      paymentDueDate: effectiveDueDate,
+      vehicleType: normalizedPayload.vehicleType,
+      vehicleId: normalizedPayload.vehicleId,
+      vehicleNumber: normalizedPayload.vehicleNumber,
+      driverName: normalizedPayload.driverName,
+      challanNumber: normalizedPayload.challanNumber,
+      factoryDeliveryAddress: normalizedPayload.factoryDeliveryAddress,
+      deliveryPerson: normalizedPayload.deliveryPerson,
+      remarks: normalizedPayload.remarks,
       createdAt: new Date().toISOString().slice(0, 10),
     };
 
@@ -814,38 +884,38 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: billId,
       purchaseNumber,
       inwardTransactionId: inwardId,
-      date: payload.date,
-      dueDate: payload.paymentDueDate,
+      date: effectiveDate,
+      dueDate: effectiveDueDate,
       financialYear: fy,
-      partyId: payload.partyId,
+      partyId: party.id,
       companyId: party.companyId,
-      rawMaterialId: payload.rawMaterialId,
-      quantity: payload.quantity,
-      unit: payload.unit,
+      rawMaterialId: rawMaterial.id,
+      quantity: normalizedPayload.quantity,
+      unit: normalizedPayload.unit || rawMaterial.preferredUnit || 'TON',
       normalizedKg: calc.normalizedKg,
-      rate: payload.purchaseRate,
-      rateUnit: payload.rateUnit,
+      rate: normalizedPayload.purchaseRate,
+      rateUnit: normalizedPayload.rateUnit,
       subtotal: calc.subtotal,
-      discount: payload.discount,
-      freightCharges: payload.freightCharges,
+      discount: normalizedPayload.discount,
+      freightCharges: normalizedPayload.freightCharges,
       taxableAmount: calc.taxableAmount,
-      taxPercent: payload.gstMode === 'NONE' ? 0 : payload.taxPercent,
-      gstMode: payload.gstMode,
+      taxPercent: normalizedPayload.gstMode === 'NONE' ? 0 : normalizedPayload.taxPercent,
+      gstMode: normalizedPayload.gstMode,
       cgst: calc.cgst,
       sgst: calc.sgst,
       igst: calc.igst,
       taxAmount: calc.taxAmount,
       roundOff: calc.roundOff,
       finalAmount: calc.finalAmount,
-      challanNumber: payload.challanNumber,
-      vehicleNumber: payload.vehicleNumber,
-      remarks: payload.remarks,
+      challanNumber: normalizedPayload.challanNumber,
+      vehicleNumber: normalizedPayload.vehicleNumber,
+      remarks: normalizedPayload.remarks,
     };
 
     let newPayment: SupplierPayment | null = null;
-    if (payload.initialAmountPaid && payload.initialAmountPaid > 0) {
-      const allocAmt = Math.min(payload.initialAmountPaid, calc.finalAmount);
-      const isAdvance = payload.initialAmountPaid > calc.finalAmount;
+    if (normalizedPayload.initialAmountPaid && normalizedPayload.initialAmountPaid > 0) {
+      const allocAmt = Math.min(normalizedPayload.initialAmountPaid, calc.finalAmount);
+      const isAdvance = normalizedPayload.initialAmountPaid > calc.finalAmount;
       newPayment = {
         id: generateId('spay'),
         paymentNumber: nextDocNumber(
@@ -853,12 +923,12 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           state.supplierPayments.map((p) => p.paymentNumber),
           fyShort
         ),
-        date: payload.date,
+        date: effectiveDate,
         financialYear: fy,
-        partyId: payload.partyId,
-        amount: payload.initialAmountPaid,
-        paymentMode: payload.initialPaymentMode || 'Cash',
-        referenceNumber: payload.initialPaymentRef,
+        partyId: party.id,
+        amount: normalizedPayload.initialAmountPaid,
+        paymentMode: normalizedPayload.initialPaymentMode || 'Cash',
+        referenceNumber: normalizedPayload.initialPaymentRef,
         isAdvance,
         allocations: [{ purchaseBillId: billId, amount: allocAmt }],
         remarks: `Payment recorded with ${inwardNumber}`,
@@ -868,14 +938,19 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setState((prev) => ({
       ...prev,
+      parties: partyCreated ? [...prev.parties, party] : prev.parties,
+      rawMaterials: rmCreated ? [...prev.rawMaterials, rawMaterial] : prev.rawMaterials,
       inwardTransactions: [inward, ...prev.inwardTransactions],
       purchaseBills: [bill, ...prev.purchaseBills],
       supplierPayments: newPayment ? [newPayment, ...prev.supplierPayments] : prev.supplierPayments,
     }));
     void trackWrite(
-      upsertInwardAndBillInSupabase(inward, bill).then(() => {
-        if (newPayment) return upsertSupplierPaymentInSupabase(newPayment);
-      })
+      (async () => {
+        if (partyCreated) await upsertPartyInSupabase(party);
+        if (rmCreated) await upsertRawMaterialInSupabase(rawMaterial);
+        await upsertInwardAndBillInSupabase(inward, bill);
+        if (newPayment) await upsertSupplierPaymentInSupabase(newPayment);
+      })()
     );
 
     addToast({
@@ -891,34 +966,21 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const existingBill = state.purchaseBills.find((b) => b.inwardTransactionId === inwardId);
     if (!existing || !existingBill) return false;
 
-    const party = state.parties.find((pt) => pt.id === payload.partyId);
-    if (!party) return false;
+    const { party, created: partyCreated } = resolveOptionalParty(payload.partyId);
+    const { rawMaterial, created: rmCreated } = resolveOptionalRawMaterial(payload.rawMaterialId);
+    const effectiveDate = payload.date || existing.date || new Date().toISOString().slice(0, 10);
+    const effectiveDueDate = payload.paymentDueDate || effectiveDate;
+    const normalizedPayload: InwardFormPayload = {
+      ...payload,
+      date: effectiveDate,
+      paymentDueDate: effectiveDueDate,
+      partyId: party.id,
+      rawMaterialId: rawMaterial.id,
+      quantity: Number(payload.quantity) || 0,
+      purchaseRate: Number(payload.purchaseRate) || 0,
+    };
 
-    const calc = computePurchaseTotals(payload);
-
-    // Check raw material stock integrity if material changed or quantity reduced
-    if (existing.rawMaterialId === payload.rawMaterialId) {
-      const stock = getRawMaterialStock(state, existing.rawMaterialId);
-      const afterStock = (stock?.availableStockKg ?? 0) - existing.normalizedKg + calc.normalizedKg;
-      if (afterStock < -0.001) {
-        addToast({
-          type: 'error',
-          title: 'Negative raw material stock prevented',
-          description: 'Reducing this inward quantity would make available stock negative.',
-        });
-        return false;
-      }
-    } else {
-      const oldStock = getRawMaterialStock(state, existing.rawMaterialId);
-      if ((oldStock?.availableStockKg ?? 0) - existing.normalizedKg < -0.001) {
-        addToast({
-          type: 'error',
-          title: 'Cannot change raw material',
-          description: 'Previous material quantity has already been consumed in production.',
-        });
-        return false;
-      }
-    }
+    const calc = computePurchaseTotals(normalizedPayload);
 
     // Check settled payments against bill
     const billFin = getPurchaseBillFinancials(state, existingBill);
@@ -931,73 +993,81 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
 
-    const fy = getFinancialYear(payload.date);
+    const fy = getFinancialYear(effectiveDate);
 
     const updatedInward: InwardTransaction = {
       ...existing,
-      date: payload.date,
+      date: effectiveDate,
       financialYear: fy,
-      partyId: payload.partyId,
+      partyId: party.id,
       companyId: party.companyId,
-      rawMaterialId: payload.rawMaterialId,
-      quantity: payload.quantity,
-      unit: payload.unit,
+      rawMaterialId: rawMaterial.id,
+      quantity: normalizedPayload.quantity,
+      unit: normalizedPayload.unit,
       normalizedKg: calc.normalizedKg,
-      purchaseRate: payload.purchaseRate,
-      rateUnit: payload.rateUnit,
+      purchaseRate: normalizedPayload.purchaseRate,
+      rateUnit: normalizedPayload.rateUnit,
       subtotal: calc.subtotal,
-      discount: payload.discount,
-      freightCharges: payload.freightCharges,
-      taxPercent: payload.gstMode === 'NONE' ? 0 : payload.taxPercent,
+      discount: normalizedPayload.discount,
+      freightCharges: normalizedPayload.freightCharges,
+      taxPercent: normalizedPayload.gstMode === 'NONE' ? 0 : normalizedPayload.taxPercent,
       taxAmount: calc.taxAmount,
       finalAmount: calc.finalAmount,
-      paymentDueDate: payload.paymentDueDate,
-      vehicleType: payload.vehicleType,
-      vehicleId: payload.vehicleId,
-      vehicleNumber: payload.vehicleNumber,
-      driverName: payload.driverName,
-      challanNumber: payload.challanNumber,
-      factoryDeliveryAddress: payload.factoryDeliveryAddress,
-      deliveryPerson: payload.deliveryPerson,
-      remarks: payload.remarks,
+      paymentDueDate: effectiveDueDate,
+      vehicleType: normalizedPayload.vehicleType,
+      vehicleId: normalizedPayload.vehicleId,
+      vehicleNumber: normalizedPayload.vehicleNumber,
+      driverName: normalizedPayload.driverName,
+      challanNumber: normalizedPayload.challanNumber,
+      factoryDeliveryAddress: normalizedPayload.factoryDeliveryAddress,
+      deliveryPerson: normalizedPayload.deliveryPerson,
+      remarks: normalizedPayload.remarks,
     };
 
     const updatedBill: PurchaseBill = {
       ...existingBill,
-      date: payload.date,
-      dueDate: payload.paymentDueDate,
+      date: effectiveDate,
+      dueDate: effectiveDueDate,
       financialYear: fy,
-      partyId: payload.partyId,
+      partyId: party.id,
       companyId: party.companyId,
-      rawMaterialId: payload.rawMaterialId,
-      quantity: payload.quantity,
-      unit: payload.unit,
+      rawMaterialId: rawMaterial.id,
+      quantity: normalizedPayload.quantity,
+      unit: normalizedPayload.unit,
       normalizedKg: calc.normalizedKg,
-      rate: payload.purchaseRate,
-      rateUnit: payload.rateUnit,
+      rate: normalizedPayload.purchaseRate,
+      rateUnit: normalizedPayload.rateUnit,
       subtotal: calc.subtotal,
-      discount: payload.discount,
-      freightCharges: payload.freightCharges,
+      discount: normalizedPayload.discount,
+      freightCharges: normalizedPayload.freightCharges,
       taxableAmount: calc.taxableAmount,
-      taxPercent: payload.gstMode === 'NONE' ? 0 : payload.taxPercent,
-      gstMode: payload.gstMode,
+      taxPercent: normalizedPayload.gstMode === 'NONE' ? 0 : normalizedPayload.taxPercent,
+      gstMode: normalizedPayload.gstMode,
       cgst: calc.cgst,
       sgst: calc.sgst,
       igst: calc.igst,
       taxAmount: calc.taxAmount,
       roundOff: calc.roundOff,
       finalAmount: calc.finalAmount,
-      challanNumber: payload.challanNumber,
-      vehicleNumber: payload.vehicleNumber,
-      remarks: payload.remarks,
+      challanNumber: normalizedPayload.challanNumber,
+      vehicleNumber: normalizedPayload.vehicleNumber,
+      remarks: normalizedPayload.remarks,
     };
 
     setState((prev) => ({
       ...prev,
+      parties: partyCreated ? [...prev.parties, party] : prev.parties,
+      rawMaterials: rmCreated ? [...prev.rawMaterials, rawMaterial] : prev.rawMaterials,
       inwardTransactions: prev.inwardTransactions.map((i) => (i.id === inwardId ? updatedInward : i)),
       purchaseBills: prev.purchaseBills.map((b) => (b.id === existingBill.id ? updatedBill : b)),
     }));
-    void trackWrite(upsertInwardAndBillInSupabase(updatedInward, updatedBill));
+    void trackWrite(
+      (async () => {
+        if (partyCreated) await upsertPartyInSupabase(party);
+        if (rmCreated) await upsertRawMaterialInSupabase(rawMaterial);
+        await upsertInwardAndBillInSupabase(updatedInward, updatedBill);
+      })()
+    );
 
     addToast({ type: 'success', title: 'Inward & Purchase Bill updated' });
     return true;
@@ -1212,22 +1282,22 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const createOutwardAndInvoice = (payload: OutwardFormPayload): boolean => {
-    const party = state.parties.find((pt) => pt.id === payload.partyId);
-    if (!party) {
-      addToast({ type: 'error', title: 'Select a valid customer' });
-      return false;
-    }
-    const stock = getProductStock(state, payload.productId);
-    if (!stock || stock.availableStock < payload.quantity) {
-      addToast({
-        type: 'error',
-        title: 'Insufficient finished brick stock',
-        description: `Available: ${(stock?.availableStock ?? 0).toLocaleString('en-IN')} PCS, Requested: ${payload.quantity.toLocaleString('en-IN')} PCS.`,
-      });
-      return false;
-    }
+    const { party, created: partyCreated } = resolveOptionalParty(payload.partyId);
+    const { product, created: prodCreated } = resolveOptionalProduct(payload.productId);
+    const effectiveDate = payload.date || new Date().toISOString().slice(0, 10);
+    const effectiveDueDate = payload.paymentDueDate || effectiveDate;
+    const normalizedPayload: OutwardFormPayload = {
+      ...payload,
+      date: effectiveDate,
+      paymentDueDate: effectiveDueDate,
+      partyId: party.id,
+      productId: product.id,
+      unit: payload.unit || product.unit || 'PCS',
+      quantity: Number(payload.quantity) || 0,
+      sellingRate: Number(payload.sellingRate) || 0,
+    };
 
-    const fy = getFinancialYear(payload.date);
+    const fy = getFinancialYear(effectiveDate);
     const fyShort = fy.replace('FY ', '');
     const outwardNumber = nextDocNumber(
       state.settings.outwardPrefix || 'OUT',
@@ -1242,36 +1312,36 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const outwardId = generateId('out');
     const invoiceId = generateId('inv');
-    const calc = computeSalesTotals(payload);
+    const calc = computeSalesTotals(normalizedPayload);
 
     const outward: OutwardTransaction = {
       id: outwardId,
       outwardNumber,
       salesInvoiceId: invoiceId,
-      date: payload.date,
+      date: effectiveDate,
       financialYear: fy,
-      partyId: payload.partyId,
+      partyId: party.id,
       companyId: party.companyId,
-      deliveryAddressId: payload.deliveryAddressId,
-      productId: payload.productId,
-      quantity: payload.quantity,
-      unit: payload.unit,
-      sellingRate: payload.sellingRate,
-      rateUnit: payload.rateUnit,
+      deliveryAddressId: normalizedPayload.deliveryAddressId,
+      productId: product.id,
+      quantity: normalizedPayload.quantity,
+      unit: normalizedPayload.unit,
+      sellingRate: normalizedPayload.sellingRate,
+      rateUnit: normalizedPayload.rateUnit,
       subtotal: calc.subtotal,
-      discount: payload.discount,
-      additionalCharges: payload.additionalCharges,
-      taxPercent: payload.gstMode === 'NONE' ? 0 : payload.taxPercent,
+      discount: normalizedPayload.discount,
+      additionalCharges: normalizedPayload.additionalCharges,
+      taxPercent: normalizedPayload.gstMode === 'NONE' ? 0 : normalizedPayload.taxPercent,
       taxAmount: calc.taxAmount,
       finalAmount: calc.finalAmount,
-      paymentDueDate: payload.paymentDueDate,
-      vehicleType: payload.vehicleType,
-      vehicleId: payload.vehicleId,
-      vehicleNumber: payload.vehicleNumber,
-      driverName: payload.driverName,
-      challanNumber: payload.challanNumber,
-      deliveryPerson: payload.deliveryPerson,
-      remarks: payload.remarks,
+      paymentDueDate: effectiveDueDate,
+      vehicleType: normalizedPayload.vehicleType,
+      vehicleId: normalizedPayload.vehicleId,
+      vehicleNumber: normalizedPayload.vehicleNumber,
+      driverName: normalizedPayload.driverName,
+      challanNumber: normalizedPayload.challanNumber,
+      deliveryPerson: normalizedPayload.deliveryPerson,
+      remarks: normalizedPayload.remarks,
       createdAt: new Date().toISOString().slice(0, 10),
     };
 
@@ -1279,38 +1349,38 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: invoiceId,
       invoiceNumber,
       outwardTransactionId: outwardId,
-      date: payload.date,
-      dueDate: payload.paymentDueDate,
+      date: effectiveDate,
+      dueDate: effectiveDueDate,
       financialYear: fy,
-      partyId: payload.partyId,
+      partyId: party.id,
       companyId: party.companyId,
-      deliveryAddressId: payload.deliveryAddressId,
-      productId: payload.productId,
-      quantity: payload.quantity,
-      unit: payload.unit,
-      rate: payload.sellingRate,
-      rateUnit: payload.rateUnit,
+      deliveryAddressId: normalizedPayload.deliveryAddressId,
+      productId: product.id,
+      quantity: normalizedPayload.quantity,
+      unit: normalizedPayload.unit,
+      rate: normalizedPayload.sellingRate,
+      rateUnit: normalizedPayload.rateUnit,
       subtotal: calc.subtotal,
-      discount: payload.discount,
-      additionalCharges: payload.additionalCharges,
+      discount: normalizedPayload.discount,
+      additionalCharges: normalizedPayload.additionalCharges,
       taxableAmount: calc.taxableAmount,
-      taxPercent: payload.gstMode === 'NONE' ? 0 : payload.taxPercent,
-      gstMode: payload.gstMode,
+      taxPercent: normalizedPayload.gstMode === 'NONE' ? 0 : normalizedPayload.taxPercent,
+      gstMode: normalizedPayload.gstMode,
       cgst: calc.cgst,
       sgst: calc.sgst,
       igst: calc.igst,
       taxAmount: calc.taxAmount,
       roundOff: calc.roundOff,
       finalAmount: calc.finalAmount,
-      challanNumber: payload.challanNumber,
-      vehicleNumber: payload.vehicleNumber,
-      remarks: payload.remarks,
+      challanNumber: normalizedPayload.challanNumber,
+      vehicleNumber: normalizedPayload.vehicleNumber,
+      remarks: normalizedPayload.remarks,
     };
 
     let newReceipt: CustomerPayment | null = null;
-    if (payload.initialAmountReceived && payload.initialAmountReceived > 0) {
-      const allocAmt = Math.min(payload.initialAmountReceived, calc.finalAmount);
-      const isAdvance = payload.initialAmountReceived > calc.finalAmount;
+    if (normalizedPayload.initialAmountReceived && normalizedPayload.initialAmountReceived > 0) {
+      const allocAmt = Math.min(normalizedPayload.initialAmountReceived, calc.finalAmount);
+      const isAdvance = normalizedPayload.initialAmountReceived > calc.finalAmount;
       newReceipt = {
         id: generateId('cpay'),
         receiptNumber: nextDocNumber(
@@ -1318,12 +1388,12 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           state.customerPayments.map((p) => p.receiptNumber),
           fyShort
         ),
-        date: payload.date,
+        date: effectiveDate,
         financialYear: fy,
-        partyId: payload.partyId,
-        amount: payload.initialAmountReceived,
-        paymentMode: payload.initialPaymentMode || 'Cash',
-        referenceNumber: payload.initialPaymentRef,
+        partyId: party.id,
+        amount: normalizedPayload.initialAmountReceived,
+        paymentMode: normalizedPayload.initialPaymentMode || 'Cash',
+        referenceNumber: normalizedPayload.initialPaymentRef,
         isAdvance,
         allocations: [{ invoiceId, amount: allocAmt }],
         remarks: `Receipt recorded with ${outwardNumber}`,
@@ -1333,14 +1403,19 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setState((prev) => ({
       ...prev,
+      parties: partyCreated ? [...prev.parties, party] : prev.parties,
+      products: prodCreated ? [...prev.products, product] : prev.products,
       outwardTransactions: [outward, ...prev.outwardTransactions],
       salesInvoices: [invoice, ...prev.salesInvoices],
       customerPayments: newReceipt ? [newReceipt, ...prev.customerPayments] : prev.customerPayments,
     }));
     void trackWrite(
-      upsertOutwardAndInvoiceInSupabase(outward, invoice).then(() => {
-        if (newReceipt) return upsertCustomerPaymentInSupabase(newReceipt);
-      })
+      (async () => {
+        if (partyCreated) await upsertPartyInSupabase(party);
+        if (prodCreated) await upsertProductInSupabase(product);
+        await upsertOutwardAndInvoiceInSupabase(outward, invoice);
+        if (newReceipt) await upsertCustomerPaymentInSupabase(newReceipt);
+      })()
     );
 
     addToast({
@@ -1355,22 +1430,22 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const existing = state.outwardTransactions.find((o) => o.id === outwardId);
     const existingInv = state.salesInvoices.find((i) => i.outwardTransactionId === outwardId);
     if (!existing || !existingInv) return false;
-    const party = state.parties.find((pt) => pt.id === payload.partyId);
-    if (!party) return false;
+    const { party, created: partyCreated } = resolveOptionalParty(payload.partyId);
+    const { product, created: prodCreated } = resolveOptionalProduct(payload.productId);
+    const effectiveDate = payload.date || existing.date || new Date().toISOString().slice(0, 10);
+    const effectiveDueDate = payload.paymentDueDate || effectiveDate;
+    const normalizedPayload: OutwardFormPayload = {
+      ...payload,
+      date: effectiveDate,
+      paymentDueDate: effectiveDueDate,
+      partyId: party.id,
+      productId: product.id,
+      unit: payload.unit || product.unit || existing.unit || 'PCS',
+      quantity: Number(payload.quantity) || 0,
+      sellingRate: Number(payload.sellingRate) || 0,
+    };
 
-    const stock = getProductStock(state, payload.productId);
-    const available =
-      (stock?.availableStock ?? 0) + (existing.productId === payload.productId ? existing.quantity : 0);
-    if (available < payload.quantity) {
-      addToast({
-        type: 'error',
-        title: 'Insufficient finished brick stock',
-        description: `Maximum dispatchable quantity: ${available.toLocaleString('en-IN')} PCS.`,
-      });
-      return false;
-    }
-
-    const calc = computeSalesTotals(payload);
+    const calc = computeSalesTotals(normalizedPayload);
     const invFin = getSalesInvoiceFinancials(state, existingInv);
     if (calc.finalAmount < invFin.settledAmount - 0.01) {
       addToast({
@@ -1381,72 +1456,80 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
 
-    const fy = getFinancialYear(payload.date);
+    const fy = getFinancialYear(effectiveDate);
 
     const updatedOutward: OutwardTransaction = {
       ...existing,
-      date: payload.date,
+      date: effectiveDate,
       financialYear: fy,
-      partyId: payload.partyId,
+      partyId: party.id,
       companyId: party.companyId,
-      deliveryAddressId: payload.deliveryAddressId,
-      productId: payload.productId,
-      quantity: payload.quantity,
-      unit: payload.unit,
-      sellingRate: payload.sellingRate,
-      rateUnit: payload.rateUnit,
+      deliveryAddressId: normalizedPayload.deliveryAddressId,
+      productId: product.id,
+      quantity: normalizedPayload.quantity,
+      unit: normalizedPayload.unit,
+      sellingRate: normalizedPayload.sellingRate,
+      rateUnit: normalizedPayload.rateUnit,
       subtotal: calc.subtotal,
-      discount: payload.discount,
-      additionalCharges: payload.additionalCharges,
-      taxPercent: payload.gstMode === 'NONE' ? 0 : payload.taxPercent,
+      discount: normalizedPayload.discount,
+      additionalCharges: normalizedPayload.additionalCharges,
+      taxPercent: normalizedPayload.gstMode === 'NONE' ? 0 : normalizedPayload.taxPercent,
       taxAmount: calc.taxAmount,
       finalAmount: calc.finalAmount,
-      paymentDueDate: payload.paymentDueDate,
-      vehicleType: payload.vehicleType,
-      vehicleId: payload.vehicleId,
-      vehicleNumber: payload.vehicleNumber,
-      driverName: payload.driverName,
-      challanNumber: payload.challanNumber,
-      deliveryPerson: payload.deliveryPerson,
-      remarks: payload.remarks,
+      paymentDueDate: effectiveDueDate,
+      vehicleType: normalizedPayload.vehicleType,
+      vehicleId: normalizedPayload.vehicleId,
+      vehicleNumber: normalizedPayload.vehicleNumber,
+      driverName: normalizedPayload.driverName,
+      challanNumber: normalizedPayload.challanNumber,
+      deliveryPerson: normalizedPayload.deliveryPerson,
+      remarks: normalizedPayload.remarks,
     };
 
     const updatedInvoice: SalesInvoice = {
       ...existingInv,
-      date: payload.date,
-      dueDate: payload.paymentDueDate,
+      date: effectiveDate,
+      dueDate: effectiveDueDate,
       financialYear: fy,
-      partyId: payload.partyId,
+      partyId: party.id,
       companyId: party.companyId,
-      deliveryAddressId: payload.deliveryAddressId,
-      productId: payload.productId,
-      quantity: payload.quantity,
-      unit: payload.unit,
-      rate: payload.sellingRate,
-      rateUnit: payload.rateUnit,
+      deliveryAddressId: normalizedPayload.deliveryAddressId,
+      productId: product.id,
+      quantity: normalizedPayload.quantity,
+      unit: normalizedPayload.unit,
+      rate: normalizedPayload.sellingRate,
+      rateUnit: normalizedPayload.rateUnit,
       subtotal: calc.subtotal,
-      discount: payload.discount,
-      additionalCharges: payload.additionalCharges,
+      discount: normalizedPayload.discount,
+      additionalCharges: normalizedPayload.additionalCharges,
       taxableAmount: calc.taxableAmount,
-      taxPercent: payload.gstMode === 'NONE' ? 0 : payload.taxPercent,
-      gstMode: payload.gstMode,
+      taxPercent: normalizedPayload.gstMode === 'NONE' ? 0 : normalizedPayload.taxPercent,
+      gstMode: normalizedPayload.gstMode,
       cgst: calc.cgst,
       sgst: calc.sgst,
       igst: calc.igst,
       taxAmount: calc.taxAmount,
       roundOff: calc.roundOff,
       finalAmount: calc.finalAmount,
-      challanNumber: payload.challanNumber,
-      vehicleNumber: payload.vehicleNumber,
-      remarks: payload.remarks,
+      challanNumber: normalizedPayload.challanNumber,
+      vehicleNumber: normalizedPayload.vehicleNumber,
+      remarks: normalizedPayload.remarks,
     };
 
     setState((prev) => ({
       ...prev,
+      parties: partyCreated ? [...prev.parties, party] : prev.parties,
+      products: prodCreated ? [...prev.products, product] : prev.products,
       outwardTransactions: prev.outwardTransactions.map((o) => (o.id === outwardId ? updatedOutward : o)),
       salesInvoices: prev.salesInvoices.map((i) => (i.id === existingInv.id ? updatedInvoice : i)),
     }));
-    void trackWrite(upsertOutwardAndInvoiceInSupabase(updatedOutward, updatedInvoice));
+    void trackWrite(
+      (async () => {
+        if (partyCreated) await upsertPartyInSupabase(party);
+        if (prodCreated) await upsertProductInSupabase(product);
+        await upsertOutwardAndInvoiceInSupabase(updatedOutward, updatedInvoice);
+      })()
+    );
 
     addToast({ type: 'success', title: 'Outward & Sales Invoice updated' });
     return true;

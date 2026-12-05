@@ -589,19 +589,20 @@ export const InwardOutwardPage: React.FC = () => {
   // Form Submissions
   const handleInwardSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const effectiveDate = inwDate || getTodayISO();
     const payload = {
-      date: inwDate,
+      date: effectiveDate,
       partyId: inwPartyId,
       rawMaterialId: inwRawMaterialId,
-      quantity: Number(inwQuantity),
+      quantity: Number(inwQuantity) || 0,
       unit: inwUnit,
-      purchaseRate: Number(inwPurchaseRate),
+      purchaseRate: Number(inwPurchaseRate) || 0,
       rateUnit: inwRateUnit,
       discount: Number(inwDiscount) || 0,
       freightCharges: Number(inwFreightCharges) || 0,
       taxPercent: Number(inwTaxPercent) || 0,
       gstMode: inwGstMode,
-      paymentDueDate: inwPaymentDueDate,
+      paymentDueDate: inwPaymentDueDate || effectiveDate,
       vehicleType: inwVehicleType,
       vehicleId: inwVehicleId || null,
       vehicleNumber: inwVehicleNumber.trim(),
@@ -628,20 +629,21 @@ export const InwardOutwardPage: React.FC = () => {
 
   const handleOutwardSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const effectiveDate = outDate || getTodayISO();
     const payload = {
-      date: outDate,
+      date: effectiveDate,
       partyId: outPartyId,
       deliveryAddressId: outDeliveryAddressId || null,
       productId: outProductId,
-      quantity: Number(outQuantity),
+      quantity: Number(outQuantity) || 0,
       unit: state.products.find((p) => p.id === outProductId)?.unit || 'PCS',
-      sellingRate: Number(outSellingRate),
+      sellingRate: Number(outSellingRate) || 0,
       rateUnit: outRateUnit,
       discount: Number(outDiscount) || 0,
       additionalCharges: Number(outAdditionalCharges) || 0,
       taxPercent: Number(outTaxPercent) || 0,
       gstMode: outGstMode,
-      paymentDueDate: outDueDate,
+      paymentDueDate: outDueDate || effectiveDate,
       vehicleType: outVehicleType,
       vehicleId: outVehicleId || null,
       vehicleNumber: outVehicleNumber.trim(),
@@ -1003,14 +1005,13 @@ export const InwardOutwardPage: React.FC = () => {
 
           {/* ===================== INWARD FORM ===================== */}
           {activeTab === 'Inward' && (
-            <form onSubmit={handleInwardSubmit} className="space-y-2.5">
+            <form noValidate onSubmit={handleInwardSubmit} className="space-y-2.5">
               {/* Row 1: Date, Supplier, Company, Challan, Due Date */}
               <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Inward Date *</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Inward Date</label>
                   <input
                     type="date"
-                    required
                     value={inwDate}
                     onChange={(e) => setInwDate(e.target.value)}
                     className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl"
@@ -1018,7 +1019,7 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
                 <div className="sm:col-span-2">
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[11px] font-semibold text-slate-600">Supplier / Party *</label>
+                    <label className="block text-[11px] font-semibold text-slate-600">Supplier / Party</label>
                     <button
                       type="button"
                       onClick={() => {
@@ -1031,7 +1032,6 @@ export const InwardOutwardPage: React.FC = () => {
                     </button>
                   </div>
                   <select
-                    required
                     value={inwPartyId}
                     onChange={(e) => setInwPartyId(e.target.value)}
                     className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl"
@@ -1076,7 +1076,7 @@ export const InwardOutwardPage: React.FC = () => {
               <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 p-2.5 rounded-2xl bg-slate-50 border border-slate-200 items-end">
                 <div className="col-span-2">
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[11px] font-semibold text-slate-600">Raw Material *</label>
+                    <label className="block text-[11px] font-semibold text-slate-600">Raw Material</label>
                     <button
                       type="button"
                       onClick={() => setQuickRmOpen((v) => !v)}
@@ -1086,7 +1086,6 @@ export const InwardOutwardPage: React.FC = () => {
                     </button>
                   </div>
                   <select
-                    required
                     value={inwRawMaterialId}
                     onChange={(e) => {
                       const id = e.target.value;
@@ -1114,11 +1113,10 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Quantity *</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Quantity</label>
                   <input
                     type="number"
-                    required
-                    min={0.01}
+                    min={0}
                     step="0.01"
                     value={inwQuantity || ''}
                     onChange={(e) => setInwQuantity(Number(e.target.value))}
@@ -1127,7 +1125,7 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Unit *</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Unit</label>
                   <select
                     value={inwUnit}
                     onChange={(e) => {
@@ -1143,11 +1141,10 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Rate (₹ / {inwUnit}) *</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Rate (₹ / {inwUnit})</label>
                   <div className="relative">
                     <input
                       type="number"
-                      required
                       min={0}
                       step="0.01"
                       value={inwPurchaseRate || ''}
@@ -1367,9 +1364,8 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Vehicle Number *</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Vehicle Number</label>
                   <input
-                    required
                     value={inwVehicleNumber}
                     onChange={(e) => setInwVehicleNumber(e.target.value.toUpperCase())}
                     placeholder="GJ-16-XX-0000"
@@ -1755,14 +1751,13 @@ export const InwardOutwardPage: React.FC = () => {
 
           {/* ===================== OUTWARD FORM ===================== */}
           {activeTab === 'Outward' && (
-            <form onSubmit={handleOutwardSubmit} className="space-y-2.5">
+            <form noValidate onSubmit={handleOutwardSubmit} className="space-y-2.5">
               {/* Row 1: Date, Customer, Company & Delivery Address */}
               <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Dispatch Date *</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Dispatch Date</label>
                   <input
                     type="date"
-                    required
                     value={outDate}
                     onChange={(e) => setOutDate(e.target.value)}
                     className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
@@ -1770,7 +1765,7 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
                 <div className="sm:col-span-2">
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[11px] font-semibold text-slate-600">Customer / Party *</label>
+                    <label className="block text-[11px] font-semibold text-slate-600">Customer / Party</label>
                     <button
                       type="button"
                       onClick={() => {
@@ -1783,7 +1778,6 @@ export const InwardOutwardPage: React.FC = () => {
                     </button>
                   </div>
                   <select
-                    required
                     value={outPartyId}
                     onChange={(e) => {
                       const id = e.target.value;
@@ -1930,7 +1924,7 @@ export const InwardOutwardPage: React.FC = () => {
               <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200 items-end">
                 <div className="col-span-2">
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[11px] font-semibold text-slate-600">Finished Product *</label>
+                    <label className="block text-[11px] font-semibold text-slate-600">Finished Product</label>
                     <button
                       type="button"
                       onClick={() => setQuickProdOpen((v) => !v)}
@@ -1940,7 +1934,6 @@ export const InwardOutwardPage: React.FC = () => {
                     </button>
                   </div>
                   <select
-                    required
                     value={outProductId}
                     onChange={(e) => {
                       const id = e.target.value;
@@ -1971,13 +1964,11 @@ export const InwardOutwardPage: React.FC = () => {
 
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    Qty * (Max: {formatNumber(maxDispatchable)})
+                    Qty (Avail: {formatNumber(maxDispatchable)})
                   </label>
                   <input
                     type="number"
-                    required
-                    min={1}
-                    max={maxDispatchable > 0 ? maxDispatchable : undefined}
+                    min={0}
                     value={outQuantity || ''}
                     onChange={(e) => setOutQuantity(Number(e.target.value))}
                     className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl font-bold"
@@ -1989,7 +1980,6 @@ export const InwardOutwardPage: React.FC = () => {
                   <div className="flex gap-1.5">
                     <input
                       type="number"
-                      required
                       min={0}
                       step="0.01"
                       value={outSellingRate || ''}
@@ -2248,9 +2238,8 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Vehicle Number *</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Vehicle Number</label>
                   <input
-                    required
                     value={outVehicleNumber}
                     onChange={(e) => setOutVehicleNumber(e.target.value.toUpperCase())}
                     placeholder="GJ-16-XX-0000"
