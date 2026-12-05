@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '../ui/Modal';
 import { PaymentModeSelector } from '../ui/PaymentModeSelector';
 import { useERP } from '../../context/ERPContext';
@@ -75,8 +75,20 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     }
   }, [state, partyId, direction]);
 
+  const wasOpenRef = useRef(false);
+  const prevPresetDocRef = useRef<string | undefined>(undefined);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      wasOpenRef.current = false;
+      prevPresetDocRef.current = undefined;
+      return;
+    }
+    if (wasOpenRef.current && prevPresetDocRef.current === presetDocId) {
+      return;
+    }
+    wasOpenRef.current = true;
+    prevPresetDocRef.current = presetDocId;
     const pId = presetPartyId || eligibleParties[0]?.id || '';
     setPartyId(pId);
     setDate(getTodayISO());

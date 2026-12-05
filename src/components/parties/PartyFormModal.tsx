@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Plus, Trash2, Star, MapPin } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { useERP } from '../../context/ERPContext';
@@ -50,9 +50,21 @@ export const PartyFormModal: React.FC<PartyFormModalProps> = ({
   const [remarks, setRemarks] = useState('');
   const [status, setStatus] = useState<StatusType>('Active');
   const [addressesList, setAddressesList] = useState<DraftAddress[]>([]);
+  const wasOpenRef = useRef(false);
+  const prevEditIdRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      wasOpenRef.current = false;
+      prevEditIdRef.current = undefined;
+      return;
+    }
+    const editId = editingParty?.id;
+    if (wasOpenRef.current && prevEditIdRef.current === editId) {
+      return;
+    }
+    wasOpenRef.current = true;
+    prevEditIdRef.current = editId;
     if (editingParty) {
       setType(editingParty.type);
       if (editingParty.companyId) {

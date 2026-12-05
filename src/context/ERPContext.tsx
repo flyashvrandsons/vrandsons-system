@@ -394,18 +394,42 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!showToast && (inFlightWritesRef.current > 0 || Date.now() - lastMutationAtRef.current < 2000)) {
         return;
       }
+      // Never churn UI/background state while user is actively focused inside a form field
+      if (!showToast && typeof document !== 'undefined') {
+        const activeTag = document.activeElement?.tagName;
+        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') {
+          return;
+        }
+      }
 
-      setSyncStatus('syncing');
+      if (showToast) {
+        setSyncStatus('syncing');
+      }
       const remote = await loadERPStateFromSupabase();
       if (!remote) {
         setSyncStatus('error');
         return;
       }
 
-      setMachinerySchemaReady(!remote.machineryTablesMissing);
-      setTripsSchemaReady(!remote.tripsTablesMissing);
+      setMachinerySchemaReady((prev) => {
+        const nextReady = !remote.machineryTablesMissing;
+        return prev === nextReady ? prev : nextReady;
+      });
+      setTripsSchemaReady((prev) => {
+        const nextReady = !remote.tripsTablesMissing;
+        return prev === nextReady ? prev : nextReady;
+      });
 
+      let stateChanged = false;
       setState((prev) => {
+        const nextSettings = remote.partial.settings
+          ? { ...prev.settings, ...remote.partial.settings }
+          : prev.settings;
+        const mergedSettings =
+          JSON.stringify(prev.settings) === JSON.stringify(nextSettings)
+            ? prev.settings
+            : nextSettings;
+
         const next: ERPState = {
           ...prev,
           ...remote.partial,
@@ -418,9 +442,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             ? remote.partial.tripExpenseTopics
             : prev.tripExpenseTopics || DEFAULT_TRIP_EXPENSE_TOPICS,
           tripEntries: remote.tripsTablesMissing ? prev.tripEntries : remote.partial.tripEntries || [],
-          settings: remote.partial.settings
-            ? { ...prev.settings, ...remote.partial.settings }
-            : prev.settings,
+          settings: mergedSettings,
         };
         try {
           if (JSON.stringify(prev) === JSON.stringify(next)) {
@@ -429,11 +451,14 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         } catch {
           // fallback to returning next
         }
+        stateChanged = true;
         return next;
       });
 
-      setSyncStatus('synced');
-      setLastSyncedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+      setSyncStatus((prev) => (prev === 'synced' ? prev : 'synced'));
+      if (showToast || stateChanged) {
+        setLastSyncedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+      }
       if (showToast) {
         addToast({ type: 'info', title: 'Synced with database', description: 'Latest records loaded.' });
       }
