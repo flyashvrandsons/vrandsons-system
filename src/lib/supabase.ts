@@ -17,7 +17,85 @@ export const isSupabaseConfigured = Boolean(
     supabaseUrl !== 'https://your-project.supabase.co'
 );
 
+const STAY_LOGGED_IN_KEY = 'ankur_erp_stay_logged_in';
+export const OTP_VERIFIED_UID_KEY = 'ankur_erp_auth_otp_uid';
+
+export function getStayLoggedInPreference(): boolean {
+  try {
+    const val = window.localStorage.getItem(STAY_LOGGED_IN_KEY);
+    return val === null ? true : val === 'true';
+  } catch {
+    return true;
+  }
+}
+
+export function setStayLoggedInPreference(stay: boolean): void {
+  try {
+    window.localStorage.setItem(STAY_LOGGED_IN_KEY, stay ? 'true' : 'false');
+    const target = stay ? window.localStorage : window.sessionStorage;
+    const other = stay ? window.sessionStorage : window.localStorage;
+    for (let i = other.length - 1; i >= 0; i--) {
+      const k = other.key(i);
+      if (k && (k.startsWith('sb-') || k.startsWith('ankur_erp_auth_'))) {
+        const v = other.getItem(k);
+        if (v !== null) target.setItem(k, v);
+        other.removeItem(k);
+      }
+    }
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+export function getAuthStorage(): Storage {
+  return getStayLoggedInPreference() ? window.localStorage : window.sessionStorage;
+}
+
+export function clearAllAuthStorageFlags(): void {
+  try {
+    window.localStorage.removeItem(OTP_VERIFIED_UID_KEY);
+    window.sessionStorage.removeItem(OTP_VERIFIED_UID_KEY);
+    window.sessionStorage.removeItem('ankur_erp_otp_pending');
+  } catch {
+    // Ignore
+  }
+}
+
+const authStorageAdapter = {
+  getItem: (key: string): string | null => {
+    try {
+      return getAuthStorage().getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  setItem: (key: string, value: string): void => {
+    try {
+      const active = getAuthStorage();
+      const inactive = active === window.localStorage ? window.sessionStorage : window.localStorage;
+      active.setItem(key, value);
+      inactive.removeItem(key);
+    } catch {
+      // Ignore
+    }
+  },
+  removeItem: (key: string): void => {
+    try {
+      window.localStorage.removeItem(key);
+      window.sessionStorage.removeItem(key);
+    } catch {
+      // Ignore
+    }
+  },
+};
+
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: true,
+    storage: authStorageAdapter,
+  },
   realtime: {
     params: {
       eventsPerSecond: 10,

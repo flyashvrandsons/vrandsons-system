@@ -27,7 +27,9 @@ import {
   Building2,
   FileText,
   RefreshCw,
+  LogOut,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { useERP, DbSyncStatus } from '../../context/ERPContext';
 import { formatDate, formatINR, getTodayISO } from '../../utils/format';
 import {
@@ -156,6 +158,7 @@ interface SidebarContentProps {
   syncStatus: DbSyncStatus;
   lastSyncedAt: string | null;
   onRefreshSync: () => void;
+  onLogout: () => void;
 }
 
 const SidebarContent: React.FC<SidebarContentProps> = React.memo(({
@@ -175,6 +178,7 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(({
   syncStatus,
   lastSyncedAt,
   onRefreshSync,
+  onLogout,
 }) => (
   <div className="flex flex-col h-full bg-white border-r border-slate-200/80">
     {/* Brand */}
@@ -341,6 +345,26 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(({
           {city}, {state}
           {lastSyncedAt && syncStatus === 'synced' ? ` • ${lastSyncedAt}` : ''}
         </p>
+        <button
+          type="button"
+          onClick={onLogout}
+          className="mt-2.5 w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 text-[11px] font-bold transition-colors"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+          <span>Logout</span>
+        </button>
+      </div>
+    )}
+    {collapsed && (
+      <div className="p-2 border-t border-slate-100 flex justify-center">
+        <button
+          type="button"
+          onClick={onLogout}
+          className="p-2 rounded-xl text-rose-600 hover:bg-rose-50 transition-colors"
+          title="Logout"
+        >
+          <LogOut className="w-4 h-4" />
+        </button>
       </div>
     )}
   </div>
@@ -348,6 +372,7 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(({
 
 export const AppLayout: React.FC = () => {
   useFormKeyboardNav();
+  const { user, stayLoggedIn, logout } = useAuth();
   const { state, syncStatus, lastSyncedAt, refreshFromDatabase } = useERP();
   const navigate = useNavigate();
   const location = useLocation();
@@ -427,6 +452,19 @@ export const AppLayout: React.FC = () => {
   const [searchFocused, setSearchFocused] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+
+  const userDisplayName =
+    (user?.user_metadata?.full_name as string | undefined)?.trim() ||
+    user?.email?.split('@')[0] ||
+    'Admin';
+  const userEmail = user?.email || '';
+  const userInitials = userDisplayName
+    .split(/[\s._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('') || 'AD';
 
   const toggleGroup = (id: string) => {
     if (desktopNavRef.current) {
@@ -614,6 +652,7 @@ export const AppLayout: React.FC = () => {
           syncStatus={syncStatus}
           lastSyncedAt={lastSyncedAt}
           onRefreshSync={() => void refreshFromDatabase(true)}
+          onLogout={() => void logout()}
         />
       </aside>
 
@@ -636,6 +675,10 @@ export const AppLayout: React.FC = () => {
               syncStatus={syncStatus}
               lastSyncedAt={lastSyncedAt}
               onRefreshSync={() => void refreshFromDatabase(true)}
+              onLogout={() => {
+                setMobileOpen(false);
+                void logout();
+              }}
             />
           </div>
         </div>
@@ -823,20 +866,69 @@ export const AppLayout: React.FC = () => {
               )}
             </div>
 
-            {/* Admin Profile */}
-            <button
-              onClick={() => navigate('/settings')}
-              className="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200/70 transition-colors"
-              title="Business Settings"
-            >
-              <div className="w-7 h-7 rounded-full bg-[#00254f] text-white flex items-center justify-center text-xs font-bold ring-2 ring-[#fe7702]/60">
-                HP
-              </div>
-              <div className="hidden sm:block text-left">
-                <p className="text-xs font-bold text-slate-800 leading-tight">Admin</p>
-                <p className="text-[10px] text-slate-500 leading-tight">Owner</p>
-              </div>
-            </button>
+            {/* Admin Profile & Logout Menu */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileOpen((v) => !v);
+                  setQuickOpen(false);
+                  setNotifOpen(false);
+                }}
+                className="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200/70 transition-colors"
+                title={userEmail || 'Account & Logout'}
+              >
+                <div className="w-7 h-7 rounded-full bg-[#00254f] text-white flex items-center justify-center text-xs font-bold ring-2 ring-[#fe7702]/60">
+                  {userInitials}
+                </div>
+                <div className="hidden sm:block text-left">
+                  <p className="text-xs font-bold text-slate-800 leading-tight max-w-[110px] truncate">
+                    {userDisplayName}
+                  </p>
+                  <p className="text-[10px] text-slate-500 leading-tight max-w-[110px] truncate">
+                    {userEmail || 'Owner'}
+                  </p>
+                </div>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-500 hidden sm:block" />
+              </button>
+
+              {profileOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setProfileOpen(false)} />
+                  <div className="absolute right-0 mt-2 w-64 bg-white rounded-2xl border border-slate-200 shadow-xl py-2 z-50">
+                    <div className="px-4 py-2.5 border-b border-slate-100">
+                      <p className="text-xs font-bold text-slate-900 truncate">{userDisplayName}</p>
+                      <p className="text-[11px] text-slate-500 truncate mt-0.5">{userEmail}</p>
+                      <span className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">
+                        {stayLoggedIn ? 'Stay logged in: ON' : 'Browser session only'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileOpen(false);
+                        navigate('/settings');
+                      }}
+                      className="w-full px-4 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
+                    >
+                      <Settings className="w-4 h-4 text-slate-500" />
+                      <span>ERP Settings</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileOpen(false);
+                        void logout();
+                      }}
+                      className="w-full px-4 py-2 text-left text-xs font-bold text-rose-600 hover:bg-rose-50 flex items-center gap-2.5"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span>Logout</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </header>
 
