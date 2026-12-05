@@ -199,7 +199,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setStayLoggedInState(stay);
       setStayLoggedInPreference(stay);
 
-      const { error: pwErr } = await supabase.auth.signInWithPassword({ email, password });
+      // Supabase requires >= 6 chars server-side; deterministically map shorter PINs so exact check still happens on server
+      const authPassword = password.length < 6 ? `${password}#krp` : password;
+
+      const { error: pwErr } = await supabase.auth.signInWithPassword({
+        email,
+        password: authPassword,
+      });
       if (pwErr) {
         if (pwErr.message.toLowerCase().includes('email not confirmed')) {
           const { error: resendErr } = await supabase.auth.resend({
