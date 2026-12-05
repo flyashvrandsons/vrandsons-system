@@ -25,6 +25,7 @@ import { VehiclesPage } from './pages/vehicles/VehiclesPage';
 import { VehicleExpensesPage } from './pages/vehicles/VehicleExpensesPage';
 import { VehicleLedgerPage } from './pages/vehicles/VehicleLedgerPage';
 import { MachineryCostPage } from './pages/machinery/MachineryCostPage';
+import { LabourManagementPage } from './pages/labour/LabourManagementPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
 
 const AuthGate: React.FC = () => {
@@ -103,6 +104,9 @@ const AuthGate: React.FC = () => {
 
             {/* Machinery Cost */}
             <Route path="/machinery" element={<MachineryCostPage />} />
+
+            {/* Labour Management */}
+            <Route path="/labour" element={<LabourManagementPage />} />
 
             {/* Settings */}
             <Route path="/reports" element={<Navigate to="/" replace />} />

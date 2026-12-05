@@ -26,6 +26,8 @@ import {
   VehicleType,
   Machine,
   MachineryCost,
+  Labour,
+  LabourTransaction,
   WeightUnit,
 } from '../types/erp';
 import { createDemoERPState, createEmptyERPState } from '../data/demoData';
@@ -62,6 +64,8 @@ import {
   upsertVehicleExpenseInSupabase,
   upsertMachineInSupabase,
   upsertMachineryCostInSupabase,
+  upsertLabourInSupabase,
+  upsertLabourTransactionInSupabase,
   upsertAdjustmentInSupabase,
   upsertStockAdjustmentInSupabase,
   upsertSettingsInSupabase,
@@ -165,6 +169,7 @@ interface ERPContextValue {
   syncStatus: DbSyncStatus;
   lastSyncedAt: string | null;
   machinerySchemaReady: boolean;
+  labourSchemaReady: boolean;
   refreshFromDatabase: (showToast?: boolean) => Promise<void>;
   toasts: ToastMessage[];
   addToast: (toast: Omit<ToastMessage, 'id'>) => void;
@@ -229,6 +234,13 @@ interface ERPContextValue {
   addMachineryCost: (data: Omit<MachineryCost, 'id' | 'financialYear'>) => boolean;
   updateMachineryCost: (id: string, data: Partial<MachineryCost>) => boolean;
   deleteMachineryCost: (id: string) => void;
+  // Labours & Daily Payments / Udhar
+  addLabour: (data: Omit<Labour, 'id' | 'labourCode'>) => Labour | null;
+  updateLabour: (id: string, data: Partial<Labour>) => boolean;
+  deleteLabour: (id: string) => boolean;
+  addLabourTransaction: (data: Omit<LabourTransaction, 'id' | 'financialYear'>) => boolean;
+  updateLabourTransaction: (id: string, data: Partial<LabourTransaction>) => boolean;
+  deleteLabourTransaction: (id: string) => void;
   // Stock adjustments
   addStockAdjustment: (data: Omit<StockAdjustment, 'id' | 'adjustmentNumber'>) => boolean;
   // Settings & Configurations
@@ -272,6 +284,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [machinerySchemaReady, setMachinerySchemaReady] = useState<boolean>(true);
+  const [labourSchemaReady, setLabourSchemaReady] = useState<boolean>(true);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [confirmOptions, setConfirmOptions] = useState<ConfirmDialogOptions | null>(null);
 
@@ -361,6 +374,10 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const nextReady = !remote.machineryTablesMissing;
         return prev === nextReady ? prev : nextReady;
       });
+      setLabourSchemaReady((prev) => {
+        const nextReady = !remote.labourTablesMissing;
+        return prev === nextReady ? prev : nextReady;
+      });
 
       let stateChanged = false;
       setState((prev) => {
@@ -377,6 +394,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ...remote.partial,
           machines: remote.machineryTablesMissing ? prev.machines : remote.partial.machines || [],
           machineryCosts: remote.machineryTablesMissing ? prev.machineryCosts : remote.partial.machineryCosts || [],
+          labours: remote.labourTablesMissing ? prev.labours : remote.partial.labours || [],
+          labourTransactions: remote.labourTablesMissing ? prev.labourTransactions : remote.partial.labourTransactions || [],
           settings: mergedSettings,
         };
         try {
@@ -420,12 +439,15 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       setMachinerySchemaReady(!remote.machineryTablesMissing);
+      setLabourSchemaReady(!remote.labourTablesMissing);
 
       setState((prev) => ({
         ...prev,
         ...remote.partial,
         machines: remote.machineryTablesMissing ? [] : remote.partial.machines || [],
         machineryCosts: remote.machineryTablesMissing ? [] : remote.partial.machineryCosts || [],
+        labours: remote.labourTablesMissing ? [] : remote.partial.labours || [],
+        labourTransactions: remote.labourTablesMissing ? [] : remote.partial.labourTransactions || [],
         settings: remote.partial.settings
           ? { ...prev.settings, ...remote.partial.settings }
           : prev.settings,
@@ -1958,6 +1980,126 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addToast({ type: 'success', title: 'Machinery cost deleted' });
   };
 
+  // ---------------- LABOUR MANAGEMENT (DAILY WAGE + UDHAR KHATA) ----------------
+  const addLabour = (data: Omit<Labour, 'id' | 'labourCode'>): Labour | null => {
+    if (isSupabaseConfigured && !labourSchemaReady) {
+      addToast({
+        type: 'error',
+        title: 'Database setup needed',
+        description: 'Run supabase_labour_migration.sql in Supabase SQL Editor first.',
+      });
+      return null;
+    }
+    const labour: Labour = {
+      ...data,
+      id: generateId('lbr'),
+      labourCode: nextSimpleCode('LBR', (state.labours || []).map((l) => l.labourCode), 3),
+    };
+    setState((prev) => ({ ...prev, labours: [labour, ...(prev.labours || [])] }));
+    void trackWrite(upsertLabourInSupabase(labour)).then((ok) => {
+      if (!ok && isSupabaseConfigured) {
+        setState((prev) => ({ ...prev, labours: (prev.labours || []).filter((l) => l.id !== labour.id) }));
+      }
+    });
+    addToast({ type: 'success', title: 'Labour added', description: `${labour.labourCode} • ${labour.name}` });
+    return labour;
+  };
+
+  const updateLabour = (id: string, data: Partial<Labour>): boolean => {
+    if (isSupabaseConfigured && !labourSchemaReady) {
+      addToast({
+        type: 'error',
+        title: 'Database setup needed',
+        description: 'Run supabase_labour_migration.sql in Supabase SQL Editor first.',
+      });
+      return false;
+    }
+    setState((prev) => {
+      const updated = (prev.labours || []).map((l) => (l.id === id ? { ...l, ...data } : l));
+      const target = updated.find((l) => l.id === id);
+      if (target) void trackWrite(upsertLabourInSupabase(target));
+      return { ...prev, labours: updated };
+    });
+    addToast({ type: 'success', title: 'Labour updated' });
+    return true;
+  };
+
+  const deleteLabour = (id: string): boolean => {
+    setState((prev) => ({
+      ...prev,
+      labours: (prev.labours || []).filter((l) => l.id !== id),
+      labourTransactions: (prev.labourTransactions || []).filter((t) => t.labourId !== id),
+    }));
+    void trackWrite(deleteRecordFromSupabase('labours', id));
+    addToast({ type: 'success', title: 'Labour deleted' });
+    return true;
+  };
+
+  const addLabourTransaction = (data: Omit<LabourTransaction, 'id' | 'financialYear'>): boolean => {
+    if (isSupabaseConfigured && !labourSchemaReady) {
+      addToast({
+        type: 'error',
+        title: 'Database setup needed',
+        description: 'Run supabase_labour_migration.sql in Supabase SQL Editor first.',
+      });
+      return false;
+    }
+    const effectiveDate = data.date || new Date().toISOString().slice(0, 10);
+    const tx: LabourTransaction = {
+      ...data,
+      date: effectiveDate,
+      id: generateId('ltx'),
+      financialYear: getFinancialYear(effectiveDate),
+    };
+    setState((prev) => ({ ...prev, labourTransactions: [tx, ...(prev.labourTransactions || [])] }));
+    void trackWrite(upsertLabourTransactionInSupabase(tx)).then((ok) => {
+      if (!ok && isSupabaseConfigured) {
+        setState((prev) => ({
+          ...prev,
+          labourTransactions: (prev.labourTransactions || []).filter((t) => t.id !== tx.id),
+        }));
+      }
+    });
+    addToast({ type: 'success', title: 'Labour entry saved' });
+    return true;
+  };
+
+  const updateLabourTransaction = (id: string, data: Partial<LabourTransaction>): boolean => {
+    if (isSupabaseConfigured && !labourSchemaReady) {
+      addToast({
+        type: 'error',
+        title: 'Database setup needed',
+        description: 'Run supabase_labour_migration.sql in Supabase SQL Editor first.',
+      });
+      return false;
+    }
+    setState((prev) => {
+      const updated = (prev.labourTransactions || []).map((t) =>
+        t.id === id
+          ? {
+              ...t,
+              ...data,
+              financialYear: data.date ? getFinancialYear(data.date) : t.financialYear,
+            }
+          : t
+      );
+      const target = updated.find((t) => t.id === id);
+      if (target) void trackWrite(upsertLabourTransactionInSupabase(target));
+      return { ...prev, labourTransactions: updated };
+    });
+    addToast({ type: 'success', title: 'Labour entry updated' });
+    return true;
+  };
+
+  const deleteLabourTransaction = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      labourTransactions: (prev.labourTransactions || []).filter((t) => t.id !== id),
+    }));
+    void trackWrite(deleteRecordFromSupabase('labour_transactions', id));
+    addToast({ type: 'success', title: 'Labour entry deleted' });
+  };
+
   // ---------------- STOCK ADJUSTMENT ----------------
   const addStockAdjustment = (data: Omit<StockAdjustment, 'id' | 'adjustmentNumber'>): boolean => {
     if (data.direction === 'Deduct') {
@@ -2026,6 +2168,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         syncStatus,
         lastSyncedAt,
         machinerySchemaReady,
+        labourSchemaReady,
         refreshFromDatabase,
         toasts,
         addToast,
@@ -2080,6 +2223,12 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addMachineryCost,
         updateMachineryCost,
         deleteMachineryCost,
+        addLabour,
+        updateLabour,
+        deleteLabour,
+        addLabourTransaction,
+        updateLabourTransaction,
+        deleteLabourTransaction,
         addStockAdjustment,
         updateSettings,
         addPaymentMode,

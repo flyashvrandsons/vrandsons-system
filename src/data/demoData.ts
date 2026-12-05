@@ -1940,6 +1940,8 @@ export function createDemoERPState(): ERPState {
     vehicleExpenses,
     machines,
     machineryCosts,
+    labours: [],
+    labourTransactions: [],
     stockAdjustments: [],
     settings: DEFAULT_SETTINGS,
   };
@@ -1964,6 +1966,8 @@ export function createEmptyERPState(): ERPState {
     vehicleExpenses: [],
     machines: [],
     machineryCosts: [],
+    labours: [],
+    labourTransactions: [],
     stockAdjustments: [],
     settings: DEFAULT_SETTINGS,
   };

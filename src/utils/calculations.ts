@@ -697,3 +697,42 @@ export function getDashboardMetrics(state: ERPState): DashboardMetrics {
     totalMachineryCost,
   };
 }
+
+export interface LabourStats {
+  totalDailyPaid: number;
+  totalUdharTaken: number;
+  totalUdharRepaid: number;
+  udharBalance: number;
+  todayDailyPaid: number;
+  txCount: number;
+}
+
+export function getLabourStats(state: ERPState, labourId: string, todayISO?: string): LabourStats {
+  const today = todayISO || new Date().toISOString().slice(0, 10);
+  const txs = (state.labourTransactions || []).filter((t) => t.labourId === labourId);
+
+  const totalDailyPaid = round2(
+    txs.filter((t) => t.entryType === 'DAILY_PAY').reduce((s, t) => s + (t.amount || 0), 0)
+  );
+  const totalUdharTaken = round2(
+    txs.filter((t) => t.entryType === 'UDHAR_GIVEN').reduce((s, t) => s + (t.amount || 0), 0)
+  );
+  const totalUdharRepaid = round2(
+    txs.filter((t) => t.entryType === 'UDHAR_REPAID').reduce((s, t) => s + (t.amount || 0), 0)
+  );
+  const udharBalance = round2(totalUdharTaken - totalUdharRepaid);
+  const todayDailyPaid = round2(
+    txs
+      .filter((t) => t.entryType === 'DAILY_PAY' && t.date === today)
+      .reduce((s, t) => s + (t.amount || 0), 0)
+  );
+
+  return {
+    totalDailyPaid,
+    totalUdharTaken,
+    totalUdharRepaid,
+    udharBalance,
+    todayDailyPaid,
+    txCount: txs.length,
+  };
+}

@@ -370,6 +370,32 @@ CREATE TABLE IF NOT EXISTS machinery_costs (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
+-- 20. LABOUR MASTER & DAILY PAYMENTS / UDHAR KHATA
+CREATE TABLE IF NOT EXISTS labours (
+    id TEXT PRIMARY KEY,
+    labour_code TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    mobile TEXT DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'Worker',
+    daily_wage NUMERIC NOT NULL DEFAULT 0,
+    joining_date DATE,
+    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Inactive')),
+    remarks TEXT DEFAULT '',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS labour_transactions (
+    id TEXT PRIMARY KEY,
+    labour_id TEXT NOT NULL REFERENCES labours(id) ON DELETE CASCADE,
+    date DATE NOT NULL,
+    financial_year TEXT NOT NULL,
+    entry_type TEXT NOT NULL CHECK (entry_type IN ('DAILY_PAY', 'UDHAR_GIVEN', 'UDHAR_REPAID')),
+    amount NUMERIC NOT NULL DEFAULT 0,
+    payment_mode TEXT NOT NULL DEFAULT 'Cash',
+    remarks TEXT DEFAULT '',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
 -- ==============================================================================
 -- INDEXES FOR MAXIMUM SEARCH & REPORT SPEED
 -- ==============================================================================
@@ -386,6 +412,8 @@ CREATE INDEX IF NOT EXISTS idx_vehicle_expenses_vehicle_id ON vehicle_expenses(v
 CREATE INDEX IF NOT EXISTS idx_machines_purchase_date ON machines(purchase_date);
 CREATE INDEX IF NOT EXISTS idx_machinery_costs_machine_id ON machinery_costs(machine_id);
 CREATE INDEX IF NOT EXISTS idx_machinery_costs_date ON machinery_costs(date);
+CREATE INDEX IF NOT EXISTS idx_labour_tx_labour_id ON labour_transactions(labour_id);
+CREATE INDEX IF NOT EXISTS idx_labour_tx_date ON labour_transactions(date);
 
 -- ==============================================================================
 -- ROW LEVEL SECURITY (RLS) - ADMIN ACCESS & CLEAN DELETION
@@ -410,6 +438,8 @@ ALTER TABLE vehicle_expenses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE stock_adjustments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE machines ENABLE ROW LEVEL SECURITY;
 ALTER TABLE machinery_costs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE labours ENABLE ROW LEVEL SECURITY;
+ALTER TABLE labour_transactions ENABLE ROW LEVEL SECURITY;
 
 -- Allow full read, insert, update, and hard delete access for authenticated / service operations
 DO $$ 
@@ -436,5 +466,17 @@ END $$;
 DO $$
 BEGIN
     ALTER PUBLICATION supabase_realtime ADD TABLE machinery_costs;
+EXCEPTION WHEN OTHERS THEN NULL;
+END $$;
+
+DO $$
+BEGIN
+    ALTER PUBLICATION supabase_realtime ADD TABLE labours;
+EXCEPTION WHEN OTHERS THEN NULL;
+END $$;
+
+DO $$
+BEGIN
+    ALTER PUBLICATION supabase_realtime ADD TABLE labour_transactions;
 EXCEPTION WHEN OTHERS THEN NULL;
 END $$;

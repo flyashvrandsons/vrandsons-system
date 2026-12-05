@@ -28,6 +28,7 @@ import {
   FileText,
   RefreshCw,
   LogOut,
+  HardHat,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useERP, DbSyncStatus } from '../../context/ERPContext';
@@ -131,6 +132,7 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   { id: 'machinery', label: 'Machinery Cost', icon: <Wrench className="w-4 h-4" />, to: '/machinery' },
+  { id: 'labour', label: 'Labour Management', icon: <HardHat className="w-4 h-4" />, to: '/labour' },
   { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" />, to: '/settings' },
 ];
 
@@ -625,6 +627,22 @@ export const AppLayout: React.FC = () => {
         });
       }
     }
+    for (const lb of state.labours || []) {
+      if (
+        lb.name.toLowerCase().includes(q) ||
+        lb.labourCode.toLowerCase().includes(q) ||
+        lb.role.toLowerCase().includes(q) ||
+        (lb.mobile || '').includes(q)
+      ) {
+        results.push({
+          id: lb.id,
+          category: 'Labour',
+          title: lb.name,
+          subtitle: `${lb.labourCode} • ${lb.role}`,
+          to: '/labour',
+        });
+      }
+    }
     return results.slice(0, 8);
   }, [searchQuery, state]);
 
@@ -791,6 +809,7 @@ export const AppLayout: React.FC = () => {
                       { label: 'Add Company', to: '/parties/companies?new=1', icon: <Building2 className="w-4 h-4 text-slate-600" /> },
                       { label: 'Add Vehicle', to: '/vehicles?new=1', icon: <Truck className="w-4 h-4 text-slate-700" /> },
                       { label: 'Add Machine / Cost', to: '/machinery?new=machine', icon: <Wrench className="w-4 h-4 text-[#fe7702]" /> },
+                      { label: 'Add Labour / Daily Pay', to: '/labour?new=pay', icon: <HardHat className="w-4 h-4 text-amber-600" /> },
                     ].map((item) => (
                       <button
                         key={item.label}

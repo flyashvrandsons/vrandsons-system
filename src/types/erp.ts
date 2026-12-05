@@ -444,8 +444,37 @@ export interface ERPState {
   vehicleExpenses: VehicleExpense[];
   machines: Machine[];
   machineryCosts: MachineryCost[];
+  labours: Labour[];
+  labourTransactions: LabourTransaction[];
   stockAdjustments: StockAdjustment[];
   settings: BusinessSettings;
+}
+
+export type LabourEntryType = 'DAILY_PAY' | 'UDHAR_GIVEN' | 'UDHAR_REPAID';
+
+export interface Labour {
+  id: string;
+  labourCode: string;
+  name: string;
+  mobile?: string;
+  role: string;
+  dailyWage: number;
+  joiningDate?: string;
+  status: StatusType;
+  remarks?: string;
+  createdAt?: string;
+}
+
+export interface LabourTransaction {
+  id: string;
+  labourId: string;
+  date: string; // YYYY-MM-DD
+  financialYear: string;
+  entryType: LabourEntryType;
+  amount: number;
+  paymentMode: PaymentMode;
+  remarks?: string;
+  createdAt?: string;
 }
 
 export interface ToastMessage {

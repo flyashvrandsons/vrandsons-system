@@ -20,6 +20,9 @@ import {
   Machine,
   MachineryCost,
   MachineryCostCategory,
+  Labour,
+  LabourEntryType,
+  LabourTransaction,
   PaymentMode,
   StockAdjustment,
   BusinessSettings,
@@ -47,6 +50,7 @@ export interface RemoteLoadResult {
   partial: Partial<ERPState>;
   hasRemoteBusinessData: boolean;
   machineryTablesMissing?: boolean;
+  labourTablesMissing?: boolean;
 }
 
 function isMissingTableError(error: unknown): boolean {
@@ -110,6 +114,8 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
       settingsRes,
       machinesRes,
       machineryCostsRes,
+      laboursRes,
+      labourTxRes,
     ] = await Promise.all([
       supabase.from('companies').select('*'),
       supabase.from('parties').select('*'),
@@ -130,6 +136,8 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
       supabase.from('business_settings').select('*').limit(1),
       supabase.from('machines').select('*'),
       supabase.from('machinery_costs').select('*'),
+      supabase.from('labours').select('*'),
+      supabase.from('labour_transactions').select('*'),
     ]);
 
     const machineryTablesMissing = Boolean(
@@ -140,6 +148,15 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
     const machineryHardErr =
       (!isMissingTableError(machinesRes.error) ? machinesRes.error : null) ||
       (!isMissingTableError(machineryCostsRes.error) ? machineryCostsRes.error : null);
+
+    const labourTablesMissing = Boolean(
+      (laboursRes.error && isMissingTableError(laboursRes.error)) ||
+        (labourTxRes.error && isMissingTableError(labourTxRes.error))
+    );
+
+    const labourHardErr =
+      (!isMissingTableError(laboursRes.error) ? laboursRes.error : null) ||
+      (!isMissingTableError(labourTxRes.error) ? labourTxRes.error : null);
 
     const firstErr =
       companiesRes.error ||
@@ -159,7 +176,8 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
       vehicleExpensesRes.error ||
       stockAdjustmentsRes.error ||
       settingsRes.error ||
-      machineryHardErr;
+      machineryHardErr ||
+      labourHardErr;
 
     if (firstErr) {
       reportError('Load database state', firstErr);
@@ -572,6 +590,39 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
           }))
           .sort((a, b) => b.date.localeCompare(a.date));
 
+    const labours: Labour[] = labourTablesMissing
+      ? []
+      : (laboursRes.data || []).map((lb: any) => ({
+          id: lb.id,
+          labourCode: lb.labour_code || '',
+          name: lb.name,
+          mobile: lb.mobile || '',
+          role: lb.role || 'Worker',
+          dailyWage: Number(lb.daily_wage || 0),
+          joiningDate: lb.joining_date || '',
+          status: (lb.status === 'Inactive' ? 'Inactive' : 'Active') as 'Active' | 'Inactive',
+          remarks: lb.remarks || '',
+          createdAt: lb.created_at?.slice(0, 10) || '',
+        }));
+
+    const labourTransactions: LabourTransaction[] = labourTablesMissing
+      ? []
+      : (labourTxRes.data || [])
+          .map((lt: any) => ({
+            id: lt.id,
+            labourId: lt.labour_id,
+            date: lt.date,
+            financialYear: lt.financial_year,
+            entryType: (lt.entry_type === 'UDHAR_GIVEN' || lt.entry_type === 'UDHAR_REPAID'
+              ? lt.entry_type
+              : 'DAILY_PAY') as LabourEntryType,
+            amount: Number(lt.amount || 0),
+            paymentMode: (lt.payment_mode || 'Cash') as PaymentMode,
+            remarks: lt.remarks || '',
+            createdAt: lt.created_at?.slice(0, 10) || lt.date,
+          }))
+          .sort((a, b) => b.date.localeCompare(a.date));
+
     let settingsPatch: Partial<BusinessSettings> | undefined;
     if (settingsRes.data && settingsRes.data[0]) {
       const s = settingsRes.data[0];
@@ -614,12 +665,15 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
         vehicleExpenses.length +
         machines.length +
         machineryCosts.length +
+        labours.length +
+        labourTransactions.length +
         stockAdjustments.length >
       0;
 
     return {
       hasRemoteBusinessData,
       machineryTablesMissing,
+      labourTablesMissing,
       partial: {
         companies,
         parties,
@@ -638,6 +692,8 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
         vehicleExpenses,
         machines,
         machineryCosts,
+        labours,
+        labourTransactions,
         stockAdjustments,
         ...(settingsPatch ? { settings: settingsPatch as BusinessSettings } : {}),
       },
@@ -1156,6 +1212,59 @@ export function upsertMachineryCostInSupabase(mc: MachineryCost): Promise<boolea
   });
 }
 
+export function upsertLabourInSupabase(labour: Labour): Promise<boolean> {
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const { error } = await supabase.from('labours').upsert({
+        id: labour.id,
+        labour_code: labour.labourCode,
+        name: labour.name,
+        mobile: labour.mobile || '',
+        role: labour.role || 'Worker',
+        daily_wage: Number(labour.dailyWage || 0),
+        joining_date: labour.joiningDate || null,
+        status: labour.status || 'Active',
+        remarks: labour.remarks || '',
+      });
+      if (error) {
+        reportError('Save labour', error);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      reportError('Save labour', e);
+      return false;
+    }
+  });
+}
+
+export function upsertLabourTransactionInSupabase(lt: LabourTransaction): Promise<boolean> {
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  return queueDbWrite(async () => {
+    try {
+      const { error } = await supabase.from('labour_transactions').upsert({
+        id: lt.id,
+        labour_id: lt.labourId,
+        date: lt.date,
+        financial_year: lt.financialYear,
+        entry_type: lt.entryType,
+        amount: Number(lt.amount || 0),
+        payment_mode: lt.paymentMode || 'Cash',
+        remarks: lt.remarks || '',
+      });
+      if (error) {
+        reportError('Save labour transaction', error);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      reportError('Save labour transaction', e);
+      return false;
+    }
+  });
+}
+
 export function upsertAdjustmentInSupabase(adj: AdjustmentNote): Promise<boolean> {
   if (!isSupabaseConfigured) return Promise.resolve(false);
   return queueDbWrite(async () => {
@@ -1274,6 +1383,8 @@ export async function syncAllLocalStateToSupabase(localState: ERPState): Promise
       localState.vehicleExpenses.length +
       (localState.machines || []).length +
       (localState.machineryCosts || []).length +
+      (localState.labours || []).length +
+      (localState.labourTransactions || []).length +
       localState.stockAdjustments.length >
     0;
 
@@ -1330,6 +1441,12 @@ export async function syncAllLocalStateToSupabase(localState: ERPState): Promise
   }
   for (const mc of localState.machineryCosts || []) {
     await upsertMachineryCostInSupabase(mc);
+  }
+  for (const lb of localState.labours || []) {
+    await upsertLabourInSupabase(lb);
+  }
+  for (const lt of localState.labourTransactions || []) {
+    await upsertLabourTransactionInSupabase(lt);
   }
   for (const sa of localState.stockAdjustments) {
     const itemName =
