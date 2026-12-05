@@ -836,14 +836,14 @@ export const InwardOutwardPage: React.FC = () => {
             {/* LEFT 8 COLS */}
             <div className="lg:col-span-8 space-y-2">
               {/* Row 1: Book No, Trip No, Inward Slip No, Gadi Num, Driver Name */}
-              <div className="grid grid-cols-2 sm:grid-cols-12 gap-2 p-2.5 rounded-xl bg-[#eff4fa]/70 border border-slate-200">
+              <div className="grid grid-cols-2 sm:grid-cols-12 gap-2 p-2 rounded-xl bg-[#eff4fa]/70 border border-slate-200">
                 <div className="sm:col-span-2">
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">Book No :</label>
                   <select
                     value={bookNo}
                     onChange={(e) => handleBookNoChange(e.target.value)}
                     disabled={Boolean(editingTrip)}
-                    className="w-full px-2 py-1.5 text-xs font-bold bg-white border border-slate-200 rounded-lg"
+                    className="w-full px-2 py-1 text-xs font-bold bg-white border border-slate-200 rounded-lg"
                   >
                     {BOOK_YEARS.map((y) => (
                       <option key={y} value={y}>
@@ -854,7 +854,10 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Trip No :</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] font-bold text-slate-700">Trip No :</label>
+                    <span className="text-[10px] font-mono font-bold text-[#00254f]">#{String(tripNo || 1).padStart(3, '0')}</span>
+                  </div>
                   <input
                     type="number"
                     min={1}
@@ -863,9 +866,8 @@ export const InwardOutwardPage: React.FC = () => {
                     onChange={(e) => setTripNo(Number(e.target.value))}
                     readOnly={!editingTrip}
                     title="Auto increments from 001 per Book No"
-                    className="w-full px-2 py-1.5 text-xs font-mono font-extrabold text-[#00254f] bg-white border border-slate-200 rounded-lg"
+                    className="w-full px-2 py-1 text-xs font-mono font-extrabold text-[#00254f] bg-white border border-slate-200 rounded-lg"
                   />
-                  <span className="text-[10px] font-mono text-slate-500">#{String(tripNo || 1).padStart(3, '0')}</span>
                 </div>
 
                 <div className="sm:col-span-2">
@@ -874,7 +876,7 @@ export const InwardOutwardPage: React.FC = () => {
                     value={inwardSlipNo}
                     onChange={(e) => setInwardSlipNo(e.target.value)}
                     placeholder="Slip No."
-                    className="w-full px-2 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                    className="w-full px-2 py-1 text-xs bg-white border border-slate-200 rounded-lg"
                   />
                 </div>
 
@@ -900,7 +902,7 @@ export const InwardOutwardPage: React.FC = () => {
                       const v = state.vehicles.find((x) => x.id === id);
                       setVehicleNumber(v?.vehicleNumber || '');
                     }}
-                    className="w-full px-2 py-1.5 text-xs bg-white border border-slate-200 rounded-lg font-mono font-semibold"
+                    className="w-full px-2 py-1 text-xs bg-white border border-slate-200 rounded-lg font-mono font-semibold"
                   >
                     <option value="">-- Select Gadi --</option>
                     {state.vehicles.map((v) => (
@@ -933,7 +935,7 @@ export const InwardOutwardPage: React.FC = () => {
                       const d = drivers.find((x) => x.id === id);
                       setDriverName(d?.name || '');
                     }}
-                    className="w-full px-2 py-1.5 text-xs bg-white border border-slate-200 rounded-lg font-medium"
+                    className="w-full px-2 py-1 text-xs bg-white border border-slate-200 rounded-lg font-medium"
                   >
                     <option value="">-- Select Driver --</option>
                     {drivers.map((d) => (
@@ -1508,7 +1510,7 @@ export const InwardOutwardPage: React.FC = () => {
           </div>
 
           {/* ==================== ITEM OUTWARD SECTION (BOTTOM FULL WIDTH) ==================== */}
-          <div className="p-2.5 rounded-xl border border-slate-200 bg-emerald-50/30 space-y-2">
+          <div className="p-2 rounded-xl border border-slate-200 bg-emerald-50/30 space-y-1.5">
             <div className="flex items-center justify-between border-b border-emerald-200/60 pb-1">
               <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-900">
                 Item Outward (Drop / Customer)

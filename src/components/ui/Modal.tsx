@@ -40,24 +40,24 @@ export const Modal: React.FC<ModalProps> = ({
   }[maxWidth];
 
   return (
-    <div className="no-print fixed inset-0 z-[80] flex items-start sm:items-center justify-center p-3 sm:p-5 bg-slate-900/55 backdrop-blur-xs overflow-y-auto">
+    <div className="no-print fixed inset-0 z-[80] flex items-start sm:items-center justify-center p-2 sm:p-3 bg-slate-900/55 backdrop-blur-xs overflow-y-auto">
       <div
-        className={`bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-2xl w-full ${widthCls} my-auto flex flex-col`}
+        className={`bg-white rounded-2xl border border-slate-200/80 shadow-2xl w-full ${widthCls} my-auto flex flex-col`}
       >
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 bg-slate-50/70 rounded-t-2xl sm:rounded-t-3xl">
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 bg-slate-50/70 rounded-t-2xl">
           <div>
-            <h2 className="text-base sm:text-lg font-bold text-[#00254f]">{title}</h2>
-            {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+            <h2 className="text-base font-bold text-[#00254f]">{title}</h2>
+            {subtitle && <p className="text-[11px] text-slate-500 mt-0.5">{subtitle}</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors"
+            className="p-1 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
-        <div className="p-4 sm:p-5">{children}</div>
+        <div className="p-3 sm:p-4">{children}</div>
       </div>
     </div>
   );
