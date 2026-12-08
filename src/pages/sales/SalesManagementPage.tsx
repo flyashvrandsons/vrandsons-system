@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Receipt, Plus, Printer, Wallet, LayoutList, Columns2, Trash2 } from 'lucide-react';
+import { Receipt, Plus, Printer, Wallet, LayoutList, Columns2, Trash2, Download } from 'lucide-react';
 import { useERP } from '../../context/ERPContext';
 import { getSalesInvoiceFinancials } from '../../utils/calculations';
-import { formatDate, formatINR, formatNumber } from '../../utils/format';
+import { exportToCSV, formatDate, formatINR, formatNumber, getTodayISO } from '../../utils/format';
 import { DataTable, Column, DateFilterControl, DateFilterValue, EMPTY_DATE_FILTER, matchesDateFilter } from '../../components/ui/DataTable';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { InvoicePrintModal } from '../../components/billing/InvoicePrintModal';
@@ -167,6 +167,53 @@ export const SalesManagementPage: React.FC<SalesManagementPageProps> = ({ invoic
               <LayoutList className="w-3.5 h-3.5" /> Table
             </button>
           </div>
+          <button
+            type="button"
+            disabled={rows.length === 0}
+            onClick={() => {
+              const headers = [
+                'Invoice No.',
+                'Date',
+                'Due Date',
+                'Customer',
+                'Product',
+                'Quantity',
+                'Unit',
+                'Rate',
+                'Rate Unit',
+                'GST Amount',
+                'Invoice Total',
+                'Received',
+                'Pending',
+                'Status',
+                'Vehicle No.',
+                'Challan No.',
+              ];
+              const csvRows = rows.map((r) => [
+                r.inv.invoiceNumber,
+                r.inv.date,
+                r.inv.dueDate,
+                r.partyName,
+                r.productName,
+                r.inv.quantity,
+                r.inv.unit,
+                r.inv.rate,
+                r.inv.rateUnit,
+                r.inv.taxAmount,
+                r.inv.finalAmount,
+                r.received,
+                r.pending,
+                r.status,
+                r.inv.vehicleNumber || '',
+                r.inv.challanNumber || '',
+              ]);
+              exportToCSV(`sales-invoices-${getTodayISO()}.csv`, headers, csvRows);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 hover:border-emerald-200 text-xs font-semibold transition-colors disabled:opacity-40 disabled:pointer-events-none"
+            title="Export filtered sales records to CSV (Excel compatible)"
+          >
+            <Download className="w-3.5 h-3.5" /> Export CSV
+          </button>
           <button
             onClick={() => navigate('/inventory/outward?new=1')}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold"

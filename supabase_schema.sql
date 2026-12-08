@@ -29,6 +29,9 @@ CREATE TABLE IF NOT EXISTS business_settings (
     purchase_rate_units JSONB DEFAULT '["Per TON", "Per MT", "Per Brass", "Per KG"]'::jsonb,
     payment_modes JSONB DEFAULT '["Bank Transfer", "Cash", "UPI", "Cheque", "Aangadiyu", "Other"]'::jsonb,
     vehicle_expense_categories JSONB DEFAULT '["Fuel", "Maintenance", "Driver Allowance", "Toll", "Insurance", "RTO", "Tyre", "Manage", "Other"]'::jsonb,
+    machine_categories JSONB DEFAULT '["Brick Press", "Pan Mixer", "Conveyor Belt", "Loader / JCB", "Generator / DG", "Curing / Boiler", "Electrical Panel", "Other"]'::jsonb,
+    machinery_cost_categories JSONB DEFAULT '["Maintenance", "Repair", "Spare Parts", "Service", "Electrical", "Oil & Lubrication", "Overhaul", "Installation", "Other"]'::jsonb,
+    extra_settings JSONB DEFAULT '{}'::jsonb,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
@@ -346,7 +349,7 @@ CREATE TABLE IF NOT EXISTS machines (
     category TEXT NOT NULL DEFAULT 'Production Machine',
     serial_number TEXT DEFAULT '',
     manufacturer TEXT DEFAULT '',
-    purchase_date DATE NOT NULL,
+    purchase_date DATE,
     purchase_cost NUMERIC NOT NULL DEFAULT 0,
     installation_cost NUMERIC NOT NULL DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Maintenance', 'Inactive')),
@@ -396,6 +399,36 @@ CREATE TABLE IF NOT EXISTS labour_transactions (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
+-- 21. STANDALONE CUSTOMER BILLS (GENERATE BILLS)
+CREATE TABLE IF NOT EXISTS generated_bills (
+    id TEXT PRIMARY KEY,
+    bill_number TEXT NOT NULL,
+    bill_type TEXT NOT NULL DEFAULT 'TAX INVOICE' CHECK (bill_type IN ('TAX INVOICE', 'RETAIL INVOICE', 'OTHER INVOICE')),
+    date DATE NOT NULL,
+    buyer_name TEXT NOT NULL DEFAULT '',
+    bill_name TEXT DEFAULT '',
+    address TEXT DEFAULT '',
+    gst_number TEXT DEFAULT '',
+    contact_no TEXT DEFAULT '',
+    delivery_address TEXT DEFAULT '',
+    gst_type TEXT NOT NULL DEFAULT 'IN-STATE' CHECK (gst_type IN ('IN-STATE', 'OUT-STATE', 'NONE')),
+    items JSONB NOT NULL DEFAULT '[]'::jsonb,
+    total_quantity NUMERIC NOT NULL DEFAULT 0,
+    subtotal NUMERIC NOT NULL DEFAULT 0,
+    cgst_percent NUMERIC NOT NULL DEFAULT 0,
+    cgst_amount NUMERIC NOT NULL DEFAULT 0,
+    sgst_percent NUMERIC NOT NULL DEFAULT 0,
+    sgst_amount NUMERIC NOT NULL DEFAULT 0,
+    igst_percent NUMERIC NOT NULL DEFAULT 0,
+    igst_amount NUMERIC NOT NULL DEFAULT 0,
+    round_off NUMERIC NOT NULL DEFAULT 0,
+    grand_total NUMERIC NOT NULL DEFAULT 0,
+    bank_branch TEXT DEFAULT '',
+    cheque_no TEXT DEFAULT '',
+    cheque_date TEXT DEFAULT '',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
 -- ==============================================================================
 -- INDEXES FOR MAXIMUM SEARCH & REPORT SPEED
 -- ==============================================================================
@@ -414,6 +447,8 @@ CREATE INDEX IF NOT EXISTS idx_machinery_costs_machine_id ON machinery_costs(mac
 CREATE INDEX IF NOT EXISTS idx_machinery_costs_date ON machinery_costs(date);
 CREATE INDEX IF NOT EXISTS idx_labour_tx_labour_id ON labour_transactions(labour_id);
 CREATE INDEX IF NOT EXISTS idx_labour_tx_date ON labour_transactions(date);
+CREATE INDEX IF NOT EXISTS idx_generated_bills_date ON generated_bills(date);
+CREATE INDEX IF NOT EXISTS idx_generated_bills_number ON generated_bills(bill_number);
 
 -- ==============================================================================
 -- ROW LEVEL SECURITY (RLS) - ADMIN ACCESS & CLEAN DELETION
@@ -440,6 +475,7 @@ ALTER TABLE machines ENABLE ROW LEVEL SECURITY;
 ALTER TABLE machinery_costs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE labours ENABLE ROW LEVEL SECURITY;
 ALTER TABLE labour_transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE generated_bills ENABLE ROW LEVEL SECURITY;
 
 -- Allow full read, insert, update, and hard delete access for authenticated / service operations
 DO $$ 
@@ -478,5 +514,11 @@ END $$;
 DO $$
 BEGIN
     ALTER PUBLICATION supabase_realtime ADD TABLE labour_transactions;
+EXCEPTION WHEN OTHERS THEN NULL;
+END $$;
+
+DO $$
+BEGIN
+    ALTER PUBLICATION supabase_realtime ADD TABLE generated_bills;
 EXCEPTION WHEN OTHERS THEN NULL;
 END $$;

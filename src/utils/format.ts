@@ -159,7 +159,7 @@ export function nextDocNumber(prefix: string, existingNumbers: string[], fy = '2
 
 export function exportToCSV(filename: string, headers: string[], rows: (string | number)[][]): void {
   const escape = (cell: string | number) => {
-    const str = String(cell ?? '');
+    const str = String(cell ?? '').replace(/\r?\n/g, ' ');
     if (str.includes(',') || str.includes('"') || str.includes('\n')) {
       return `"${str.replace(/"/g, '""')}"`;
     }
@@ -170,11 +170,36 @@ export function exportToCSV(filename: string, headers: string[], rows: (string |
     ...rows.map((r) => r.map(escape).join(',')),
   ].join('\n');
 
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+export function formatBusinessAddressLine(settings: {
+  factoryAddress?: string;
+  city?: string;
+  state?: string;
+  pinCode?: string;
+}): string {
+  const addr = (settings.factoryAddress || '').trim();
+  const city = (settings.city || '').trim();
+  const st = (settings.state || '').trim();
+  const pin = (settings.pinCode || '').trim();
+
+  if (addr) {
+    const parts: string[] = [addr];
+    const lower = addr.toLowerCase();
+    if (city && !lower.includes(city.toLowerCase())) parts.push(city);
+    if (st && !lower.includes(st.toLowerCase())) parts.push(st);
+    if (pin && !lower.includes(pin.toLowerCase())) parts.push(pin);
+    return parts.join(', ');
+  }
+
+  const cityState = [city, st].filter(Boolean).join(', ');
+  if (cityState && pin) return `${cityState} - ${pin}`;
+  return cityState || pin || '';
 }

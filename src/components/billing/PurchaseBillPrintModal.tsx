@@ -2,7 +2,7 @@ import React from 'react';
 import { useERP } from '../../context/ERPContext';
 import { PurchaseBill } from '../../types/erp';
 import { getPartyFinancialSummary, getPurchaseBillFinancials } from '../../utils/calculations';
-import { amountToWordsINR, formatDate, formatINR, formatNumber } from '../../utils/format';
+import { amountToWordsINR, formatBusinessAddressLine, formatDate, formatINR, formatNumber } from '../../utils/format';
 import {
   PrintModalPortal,
   SimpleStatementDocument,
@@ -54,7 +54,7 @@ export const PurchaseBillPrintModal: React.FC<PurchaseBillPrintModalProps> = ({ 
     { label: 'Total Pending Amount :', value: formatINR(fin.pendingAmount, true), bold: true },
   ];
 
-  const locationLine = [settings.city, settings.state].filter(Boolean).join(', ');
+  const locationLine = formatBusinessAddressLine(settings);
   const qtyDecimals = bill.unit === 'TON' ? 2 : 0;
 
   return (

@@ -5,7 +5,6 @@ import {
   Plus,
   Pencil,
   Trash2,
-  IndianRupee,
   Wallet,
   Eye,
   AlertTriangle,
@@ -15,13 +14,13 @@ import {
   Calendar,
   ArrowDownLeft,
   ArrowUpRight,
-  Banknote,
   Printer,
+  Download,
 } from 'lucide-react';
 import { useERP } from '../../context/ERPContext';
 import { Labour, LabourEntryType, LabourTransaction, PaymentMode, StatusType } from '../../types/erp';
 import { getLabourStats } from '../../utils/calculations';
-import { formatDate, formatINR, getTodayISO } from '../../utils/format';
+import { exportToCSV, formatDate, formatINR, getTodayISO } from '../../utils/format';
 import { DataTable, Column } from '../../components/ui/DataTable';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { Modal } from '../../components/ui/Modal';
@@ -104,21 +103,18 @@ function getMonthStartISO(): string {
 function getEntryTypeMeta(type: LabourEntryType) {
   if (type === 'UDHAR_GIVEN') {
     return {
-      label: 'Udhar Taken',
-      subLabel: 'Loan / Advance Given',
+      label: 'Upaad Taken',
       badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
     };
   }
   if (type === 'UDHAR_REPAID') {
     return {
-      label: 'Udhar Repaid',
-      subLabel: 'Returned / Deducted',
+      label: 'Upaad Repaid',
       badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     };
   }
   return {
     label: 'Daily Payment',
-    subLabel: 'Everyday Wage Paid',
     badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
   };
 }
@@ -159,12 +155,12 @@ export const LabourManagementPage: React.FC = () => {
   const [status, setStatus] = useState<StatusType>('Active');
   const [remarks, setRemarks] = useState('');
 
-  // Add/Edit Payment or Udhar modal state
+  // Add/Edit Upaad or Repay modal state
   const [txModalOpen, setTxModalOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<LabourTransaction | null>(null);
   const [txLabourId, setTxLabourId] = useState('');
   const [txDate, setTxDate] = useState(getTodayISO());
-  const [txType, setTxType] = useState<LabourEntryType>('DAILY_PAY');
+  const [txType, setTxType] = useState<LabourEntryType>('UDHAR_GIVEN');
   const [txAmount, setTxAmount] = useState(0);
   const [txPaymentMode, setTxPaymentMode] = useState<PaymentMode>('Cash');
   const [txRemarks, setTxRemarks] = useState('');
@@ -175,6 +171,10 @@ export const LabourManagementPage: React.FC = () => {
   const labours = state.labours || [];
   const labourTransactions = state.labourTransactions || [];
   const todayISO = getTodayISO();
+  const hasLegacyDailyPay = useMemo(
+    () => labourTransactions.some((t) => t.entryType === 'DAILY_PAY'),
+    [labourTransactions]
+  );
 
   const openNewLabour = () => {
     setEditingLabour(null);
@@ -200,22 +200,25 @@ export const LabourManagementPage: React.FC = () => {
     setLabourModalOpen(true);
   };
 
-  const openNewTx = (presetLabourId?: string, presetType: LabourEntryType = 'DAILY_PAY') => {
+  const openNewUpaad = (presetLabourId?: string) => {
     const targetId = presetLabourId || labours.find((l) => l.status === 'Active')?.id || labours[0]?.id || '';
-    const targetLabour = labours.find((l) => l.id === targetId);
-    const targetStats = targetId ? getLabourStats(state, targetId, todayISO) : null;
-
     setEditingTx(null);
     setTxLabourId(targetId);
     setTxDate(getTodayISO());
-    setTxType(presetType);
-    if (presetType === 'DAILY_PAY' && targetLabour && targetLabour.dailyWage > 0) {
-      setTxAmount(targetLabour.dailyWage);
-    } else if (presetType === 'UDHAR_REPAID' && targetStats && targetStats.udharBalance > 0) {
-      setTxAmount(targetStats.udharBalance);
-    } else {
-      setTxAmount(0);
-    }
+    setTxType('UDHAR_GIVEN');
+    setTxAmount(0);
+    setTxPaymentMode('Cash');
+    setTxRemarks('');
+    setTxModalOpen(true);
+  };
+
+  const openRepay = (labourId: string) => {
+    const stats = getLabourStats(state, labourId, todayISO);
+    setEditingTx(null);
+    setTxLabourId(labourId);
+    setTxDate(getTodayISO());
+    setTxType('UDHAR_REPAID');
+    setTxAmount(stats.udharBalance > 0 ? stats.udharBalance : 0);
     setTxPaymentMode('Cash');
     setTxRemarks('');
     setTxModalOpen(true);
@@ -237,11 +240,8 @@ export const LabourManagementPage: React.FC = () => {
     if (action === 'labour') {
       openNewLabour();
       setSearchParams({}, { replace: true });
-    } else if (action === 'pay' || action === 'daily') {
-      openNewTx(undefined, 'DAILY_PAY');
-      setSearchParams({}, { replace: true });
-    } else if (action === 'udhar') {
-      openNewTx(undefined, 'UDHAR_GIVEN');
+    } else if (action === 'upaad' || action === 'pay' || action === 'udhar') {
+      openNewUpaad();
       setSearchParams({}, { replace: true });
     }
   }, [searchParams]);
@@ -281,7 +281,7 @@ export const LabourManagementPage: React.FC = () => {
       entryType: txType,
       amount: Number(txAmount) || 0,
       paymentMode: txPaymentMode,
-      remarks: txRemarks.trim() || undefined,
+      remarks: txType === 'UDHAR_REPAID' && !editingTx ? undefined : txRemarks.trim() || undefined,
     };
     const ok = editingTx
       ? updateLabourTransaction(editingTx.id, payload)
@@ -331,36 +331,27 @@ export const LabourManagementPage: React.FC = () => {
   // Overall KPIs
   const summaryKpis = useMemo(() => {
     const activeCount = labours.filter((l) => l.status === 'Active').length;
-    const todayDailyPaid = labourTransactions
-      .filter((t) => t.entryType === 'DAILY_PAY' && t.date === todayISO)
-      .reduce((s, t) => s + t.amount, 0);
-    const totalDailyPaid = labourTransactions
-      .filter((t) => t.entryType === 'DAILY_PAY')
-      .reduce((s, t) => s + t.amount, 0);
-    const totalUdharTaken = labourTransactions
+    const totalUpaadTaken = labourTransactions
       .filter((t) => t.entryType === 'UDHAR_GIVEN')
       .reduce((s, t) => s + t.amount, 0);
-    const totalUdharRepaid = labourTransactions
+    const totalUpaadRepaid = labourTransactions
       .filter((t) => t.entryType === 'UDHAR_REPAID')
       .reduce((s, t) => s + t.amount, 0);
-    const totalUdharBaki = totalUdharTaken - totalUdharRepaid;
+    const totalUpaadBaki = Math.max(0, totalUpaadTaken - totalUpaadRepaid);
 
     return {
       totalLabours: labours.length,
       activeCount,
-      todayDailyPaid,
-      totalDailyPaid,
-      totalUdharTaken,
-      totalUdharRepaid,
-      totalUdharBaki,
+      totalUpaadTaken,
+      totalUpaadRepaid,
+      totalUpaadBaki,
     };
-  }, [labours, labourTransactions, todayISO]);
+  }, [labours, labourTransactions]);
 
   const registerStats = useMemo(() => {
-    const daily = filteredTx.filter((t) => t.entryType === 'DAILY_PAY').reduce((s, t) => s + t.amount, 0);
-    const udharGiven = filteredTx.filter((t) => t.entryType === 'UDHAR_GIVEN').reduce((s, t) => s + t.amount, 0);
-    const udharRepaid = filteredTx.filter((t) => t.entryType === 'UDHAR_REPAID').reduce((s, t) => s + t.amount, 0);
-    return { daily, udharGiven, udharRepaid };
+    const upaadGiven = filteredTx.filter((t) => t.entryType === 'UDHAR_GIVEN').reduce((s, t) => s + t.amount, 0);
+    const upaadRepaid = filteredTx.filter((t) => t.entryType === 'UDHAR_REPAID').reduce((s, t) => s + t.amount, 0);
+    return { upaadGiven, upaadRepaid };
   }, [filteredTx]);
 
   type WorkerRow = (typeof workerRows)[number];
@@ -378,36 +369,13 @@ export const LabourManagementPage: React.FC = () => {
           <p className="text-[11px] text-slate-500">
             {r.labour.role}
             {r.labour.mobile ? ` • ${r.labour.mobile}` : ''}
-            {r.labour.dailyWage > 0 ? ` • Wage: ${formatINR(r.labour.dailyWage)}/day` : ''}
           </p>
         </div>
       ),
     },
     {
-      key: 'today',
-      header: 'Today Paid',
-      align: 'right',
-      sortValue: (r) => r.stats.todayDailyPaid,
-      render: (r) => (
-        <span className="font-semibold text-blue-700 tabular-nums">
-          {formatINR(r.stats.todayDailyPaid)}
-        </span>
-      ),
-    },
-    {
-      key: 'dailyTotal',
-      header: 'Total Daily Paid',
-      align: 'right',
-      sortValue: (r) => r.stats.totalDailyPaid,
-      render: (r) => (
-        <span className="font-bold text-slate-800 tabular-nums">
-          {formatINR(r.stats.totalDailyPaid)}
-        </span>
-      ),
-    },
-    {
       key: 'udharTaken',
-      header: 'Udhar Liya',
+      header: 'Upaad Taken',
       align: 'right',
       sortValue: (r) => r.stats.totalUdharTaken,
       render: (r) => (
@@ -418,7 +386,7 @@ export const LabourManagementPage: React.FC = () => {
     },
     {
       key: 'udharRepaid',
-      header: 'De Diye',
+      header: 'Repaid',
       align: 'right',
       sortValue: (r) => r.stats.totalUdharRepaid,
       render: (r) => (
@@ -429,18 +397,18 @@ export const LabourManagementPage: React.FC = () => {
     },
     {
       key: 'udharBaki',
-      header: 'Udhar Baki',
+      header: 'Upaad Baki',
       align: 'right',
       sortValue: (r) => r.stats.udharBalance,
       render: (r) => (
         <span
           className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-extrabold tabular-nums border ${
-            r.stats.udharBalance > 0
+            r.stats.udharBalance > 0.01
               ? 'bg-amber-50 text-amber-800 border-amber-300'
               : 'bg-emerald-50 text-emerald-700 border-emerald-200'
           }`}
         >
-          {formatINR(r.stats.udharBalance)}
+          {formatINR(Math.max(0, r.stats.udharBalance))}
         </span>
       ),
     },
@@ -452,34 +420,26 @@ export const LabourManagementPage: React.FC = () => {
     },
     {
       key: 'actions',
-      header: 'Quick Actions',
+      header: 'Actions',
       align: 'right',
       render: (r) => (
         <div className="flex justify-end items-center gap-1 flex-wrap">
           <button
             type="button"
-            onClick={() => openNewTx(r.labour.id, 'DAILY_PAY')}
-            className="px-2 py-1 text-[11px] font-bold rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200"
-            title="Give Daily Payment"
+            onClick={() => openNewUpaad(r.labour.id)}
+            className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200"
+            title="Add Upaad"
           >
-            + Daily
+            + Upaad
           </button>
-          <button
-            type="button"
-            onClick={() => openNewTx(r.labour.id, 'UDHAR_GIVEN')}
-            className="px-2 py-1 text-[11px] font-bold rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200"
-            title="Give Udhar / Advance"
-          >
-            + Udhar
-          </button>
-          {r.stats.udharBalance > 0 && (
+          {r.stats.udharBalance > 0.01 && (
             <button
               type="button"
-              onClick={() => openNewTx(r.labour.id, 'UDHAR_REPAID')}
-              className="px-2 py-1 text-[11px] font-bold rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200"
-              title="Receive Udhar Repayment"
+              onClick={() => openRepay(r.labour.id)}
+              className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200"
+              title="Repay Upaad"
             >
-              + Repay
+              Repay
             </button>
           )}
           <button
@@ -503,7 +463,7 @@ export const LabourManagementPage: React.FC = () => {
             onClick={() =>
               requestConfirm({
                 title: 'Delete Labour',
-                message: `Delete "${r.labour.name}" and all their payment/udhar records permanently?`,
+                message: `Delete "${r.labour.name}" and all their upaad/repay records permanently?`,
                 confirmLabel: 'Delete',
                 danger: true,
                 onConfirm: () => deleteLabour(r.labour.id),
@@ -643,6 +603,8 @@ export const LabourManagementPage: React.FC = () => {
       .reverse();
   }, [khataLabour, labourTransactions]);
 
+  const isRepayModal = txType === 'UDHAR_REPAID' && !editingTx;
+
   return (
     <div className="space-y-5">
       {/* Database Setup Banner when labour tables haven't been created in Supabase yet */}
@@ -685,7 +647,7 @@ export const LabourManagementPage: React.FC = () => {
         </div>
       )}
 
-      {/* Header */}
+      {/* Header — Only 2 Main Options: Add Labour & Add Upaad */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">
@@ -693,7 +655,7 @@ export const LabourManagementPage: React.FC = () => {
             Labour Management
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Track workers, everyday wage payments, Udhar (loan/advance) taken, repayments &amp; pending balance.
+            Manage workers, track Upaad (money taken), repayments &amp; pending balance.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -706,23 +668,16 @@ export const LabourManagementPage: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => openNewTx(undefined, 'UDHAR_GIVEN')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-amber-300 text-amber-800 hover:bg-amber-50 text-xs font-bold shadow-xs"
-          >
-            <Wallet className="w-4 h-4 text-[#fe7702]" /> Udhar / Repay
-          </button>
-          <button
-            type="button"
-            onClick={() => openNewTx(undefined, 'DAILY_PAY')}
+            onClick={() => openNewUpaad()}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#00254f] hover:bg-[#001d3f] text-white text-xs font-bold shadow-md"
           >
-            <Plus className="w-4 h-4 text-[#fe7702]" /> + Daily Payment
+            <Wallet className="w-4 h-4 text-[#fe7702]" /> + Add Upaad
           </button>
         </div>
       </div>
 
       {/* KPI Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs">
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
             <span>Total Labours</span>
@@ -732,48 +687,26 @@ export const LabourManagementPage: React.FC = () => {
           <p className="text-[11px] text-slate-400 mt-0.5">{summaryKpis.activeCount} Active workers</p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-blue-200/80 p-4 shadow-xs">
-          <div className="flex items-center justify-between text-blue-700 text-xs font-semibold">
-            <span>Today Daily Paid</span>
-            <Banknote className="w-4 h-4 text-blue-600" />
-          </div>
-          <p className="text-2xl font-extrabold text-blue-800 mt-1 tabular-nums">
-            {formatINR(summaryKpis.todayDailyPaid)}
-          </p>
-          <p className="text-[11px] text-slate-400 mt-0.5">{formatDate(todayISO)}</p>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs">
-          <div className="flex items-center justify-between text-slate-600 text-xs font-semibold">
-            <span>Total Daily Paid</span>
-            <IndianRupee className="w-4 h-4 text-[#00254f]" />
-          </div>
-          <p className="text-2xl font-extrabold text-[#00254f] mt-1 tabular-nums">
-            {formatINR(summaryKpis.totalDailyPaid)}
-          </p>
-          <p className="text-[11px] text-slate-400 mt-0.5">All-time everyday wages</p>
-        </div>
-
         <div className="bg-white rounded-2xl border border-rose-200/80 p-4 shadow-xs">
           <div className="flex items-center justify-between text-rose-700 text-xs font-semibold">
-            <span>Udhar Liya / De Diye</span>
+            <span>Total Upaad / Repaid</span>
             <ArrowUpRight className="w-4 h-4 text-rose-600" />
           </div>
-          <p className="text-lg font-extrabold text-rose-700 mt-1 tabular-nums">
-            {formatINR(summaryKpis.totalUdharTaken)}
+          <p className="text-2xl font-extrabold text-rose-700 mt-1 tabular-nums">
+            {formatINR(summaryKpis.totalUpaadTaken)}
           </p>
           <p className="text-[11px] font-semibold text-emerald-700 mt-0.5">
-            Returned: {formatINR(summaryKpis.totalUdharRepaid)}
+            Repaid: {formatINR(summaryKpis.totalUpaadRepaid)}
           </p>
         </div>
 
-        <div className="bg-gradient-to-br from-[#00254f] to-[#001a38] rounded-2xl p-4 text-white shadow-sm col-span-2 lg:col-span-1">
+        <div className="bg-gradient-to-br from-[#00254f] to-[#001a38] rounded-2xl p-4 text-white shadow-sm">
           <div className="flex items-center justify-between text-blue-200 text-xs font-semibold">
-            <span>Total Udhar Baki</span>
+            <span>Total Upaad Baki</span>
             <ArrowDownLeft className="w-4 h-4 text-[#fe7702]" />
           </div>
           <p className="text-2xl font-extrabold text-[#fe7702] mt-1 tabular-nums">
-            {formatINR(summaryKpis.totalUdharBaki)}
+            {formatINR(summaryKpis.totalUpaadBaki)}
           </p>
           <p className="text-[11px] text-blue-200/80 mt-0.5">Remaining pending balance</p>
         </div>
@@ -790,7 +723,7 @@ export const LabourManagementPage: React.FC = () => {
               : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
           }`}
         >
-          Workers &amp; Udhar Summary ({labours.length})
+          Workers &amp; Upaad Summary ({labours.length})
         </button>
         <button
           type="button"
@@ -801,7 +734,7 @@ export const LabourManagementPage: React.FC = () => {
               : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
           }`}
         >
-          Everyday Payment &amp; Udhar Register ({labourTransactions.length})
+          Upaad &amp; Repayment Register ({labourTransactions.length})
         </button>
       </div>
 
@@ -816,7 +749,7 @@ export const LabourManagementPage: React.FC = () => {
               .toLowerCase()
               .includes(q.toLowerCase())
           }
-          emptyMessage="No labours added yet. Click '+ Add Labour' to add your workers and track daily wages & udhar."
+          emptyMessage="No labours added yet. Click '+ Add Labour' to add your workers and track Upaad."
         />
       ) : (
         <div className="space-y-3">
@@ -884,25 +817,21 @@ export const LabourManagementPage: React.FC = () => {
                 className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl font-medium"
               >
                 <option value="All">All Types</option>
-                <option value="DAILY_PAY">Daily Payment</option>
-                <option value="UDHAR_GIVEN">Udhar Taken</option>
-                <option value="UDHAR_REPAID">Udhar Repaid</option>
+                <option value="UDHAR_GIVEN">Upaad Taken</option>
+                <option value="UDHAR_REPAID">Upaad Repaid</option>
+                {hasLegacyDailyPay && <option value="DAILY_PAY">Daily Payment</option>}
               </select>
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 text-xs">
-            <div className="bg-blue-50/70 border border-blue-200 rounded-xl px-3.5 py-2 flex items-center justify-between">
-              <span className="font-semibold text-blue-800">Filtered Daily Paid</span>
-              <span className="font-extrabold text-blue-900">{formatINR(registerStats.daily)}</span>
-            </div>
+          <div className="grid grid-cols-2 gap-3 text-xs">
             <div className="bg-rose-50/70 border border-rose-200 rounded-xl px-3.5 py-2 flex items-center justify-between">
-              <span className="font-semibold text-rose-800">Filtered Udhar Given</span>
-              <span className="font-extrabold text-rose-900">{formatINR(registerStats.udharGiven)}</span>
+              <span className="font-semibold text-rose-800">Filtered Upaad Taken</span>
+              <span className="font-extrabold text-rose-900">{formatINR(registerStats.upaadGiven)}</span>
             </div>
             <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl px-3.5 py-2 flex items-center justify-between">
-              <span className="font-semibold text-emerald-800">Filtered Udhar Repaid</span>
-              <span className="font-extrabold text-emerald-900">{formatINR(registerStats.udharRepaid)}</span>
+              <span className="font-semibold text-emerald-800">Filtered Upaad Repaid</span>
+              <span className="font-extrabold text-emerald-900">{formatINR(registerStats.upaadRepaid)}</span>
             </div>
           </div>
 
@@ -917,7 +846,7 @@ export const LabourManagementPage: React.FC = () => {
                 .toLowerCase()
                 .includes(q.toLowerCase());
             }}
-            emptyMessage="No labour entries found. Record daily payments or udhar entries using '+ Daily Payment' or '+ Udhar / Repay'."
+            emptyMessage="No Upaad entries found. Click '+ Add Upaad' to record an entry."
           />
         </div>
       )}
@@ -927,7 +856,7 @@ export const LabourManagementPage: React.FC = () => {
         open={labourModalOpen}
         onClose={() => setLabourModalOpen(false)}
         title={editingLabour ? `Edit Labour — ${editingLabour.labourCode}` : 'Add New Labour'}
-        subtitle="Add worker details for daily wage & udhar tracking."
+        subtitle="Add worker details for Upaad & balance tracking."
         maxWidth="2xl"
       >
         <form onSubmit={handleSaveLabour} className="space-y-3">
@@ -1027,16 +956,26 @@ export const LabourManagementPage: React.FC = () => {
         </form>
       </Modal>
 
-      {/* ADD / EDIT DAILY PAYMENT OR UDHAR MODAL */}
+      {/* ADD / EDIT UPAAD OR REPAY MODAL */}
       <Modal
         open={txModalOpen}
         onClose={() => setTxModalOpen(false)}
-        title={editingTx ? 'Edit Labour Entry' : 'Record Daily Payment / Udhar'}
-        subtitle="Record everyday wage paid, new Udhar taken, or Udhar repayment."
+        title={
+          editingTx
+            ? 'Edit Labour Entry'
+            : isRepayModal
+            ? `Repay Upaad${selectedTxWorker ? ` — ${selectedTxWorker.name}` : ''}`
+            : 'Add Upaad'
+        }
+        subtitle={
+          isRepayModal
+            ? 'Record repayment received from labour. Repay option clears automatically when balance reaches ₹0.'
+            : 'Record money (Upaad) taken by labour.'
+        }
         maxWidth="2xl"
       >
         <form onSubmit={handleSaveTx} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className={`grid grid-cols-1 ${isRepayModal ? 'sm:grid-cols-1' : 'sm:grid-cols-3'} gap-3`}>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Date *</label>
               <input
@@ -1047,122 +986,59 @@ export const LabourManagementPage: React.FC = () => {
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
               />
             </div>
-            <div className="sm:col-span-2">
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold text-slate-600">Select Labour *</label>
-                <button
-                  type="button"
-                  onClick={openNewLabour}
-                  className="text-xs font-bold text-blue-600 hover:underline"
+            {!isRepayModal && (
+              <div className="sm:col-span-2">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-600">Select Labour *</label>
+                  <button
+                    type="button"
+                    onClick={openNewLabour}
+                    className="text-xs font-bold text-blue-600 hover:underline"
+                  >
+                    + Add New Labour
+                  </button>
+                </div>
+                <select
+                  required
+                  value={txLabourId}
+                  onChange={(e) => setTxLabourId(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
                 >
-                  + Add New Labour
-                </button>
+                  <option value="">-- Select Labour --</option>
+                  {labours.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name} ({l.labourCode}) — {l.role}
+                    </option>
+                  ))}
+                </select>
               </div>
-              <select
-                required
-                value={txLabourId}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  setTxLabourId(id);
-                  const lb = labours.find((l) => l.id === id);
-                  const st = getLabourStats(state, id, todayISO);
-                  if (txType === 'DAILY_PAY' && lb && lb.dailyWage > 0) {
-                    setTxAmount(lb.dailyWage);
-                  } else if (txType === 'UDHAR_REPAID' && st.udharBalance > 0) {
-                    setTxAmount(st.udharBalance);
-                  }
-                }}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
-              >
-                <option value="">-- Select Worker --</option>
-                {labours.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name} ({l.labourCode}) — {l.role}
-                  </option>
-                ))}
-              </select>
-            </div>
+            )}
           </div>
 
           {selectedTxWorker && selectedTxStats && (
             <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div>
-                <span className="font-bold text-slate-800">{selectedTxWorker.name}</span>
-                <span className="text-slate-500 ml-2">
-                  Total Daily Paid: <strong>{formatINR(selectedTxStats.totalDailyPaid)}</strong>
-                </span>
-              </div>
+              <span className="font-bold text-slate-800">
+                {selectedTxWorker.name} ({selectedTxWorker.labourCode})
+              </span>
               <div className="flex items-center gap-3">
                 <span className="text-rose-700 font-semibold">
-                  Udhar Liya: {formatINR(selectedTxStats.totalUdharTaken)}
+                  Upaad: {formatINR(selectedTxStats.totalUdharTaken)}
                 </span>
                 <span className="text-emerald-700 font-semibold">
-                  De Diye: {formatINR(selectedTxStats.totalUdharRepaid)}
+                  Repaid: {formatINR(selectedTxStats.totalUdharRepaid)}
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-extrabold">
-                  Baki: {formatINR(selectedTxStats.udharBalance)}
+                  Baki: {formatINR(Math.max(0, selectedTxStats.udharBalance))}
                 </span>
               </div>
             </div>
           )}
 
-          {/* Entry Type Toggle */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Entry Type *</label>
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  {
-                    id: 'DAILY_PAY',
-                    title: 'Daily Payment',
-                    desc: 'Everyday paise diye',
-                    active: 'bg-[#00254f] text-white border-[#00254f]',
-                  },
-                  {
-                    id: 'UDHAR_GIVEN',
-                    title: 'Udhar Taken',
-                    desc: 'Advance / Udhar liya',
-                    active: 'bg-rose-600 text-white border-rose-600',
-                  },
-                  {
-                    id: 'UDHAR_REPAID',
-                    title: 'Udhar Repaid',
-                    desc: 'Udhar wapas de diya',
-                    active: 'bg-emerald-600 text-white border-emerald-600',
-                  },
-                ] as { id: LabourEntryType; title: string; desc: string; active: string }[]
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => {
-                    setTxType(opt.id);
-                    if (opt.id === 'DAILY_PAY' && selectedTxWorker && selectedTxWorker.dailyWage > 0) {
-                      setTxAmount(selectedTxWorker.dailyWage);
-                    } else if (opt.id === 'UDHAR_REPAID' && selectedTxStats && selectedTxStats.udharBalance > 0) {
-                      setTxAmount(selectedTxStats.udharBalance);
-                    }
-                  }}
-                  className={`p-2.5 rounded-xl border text-left transition-all ${
-                    txType === opt.id
-                      ? opt.active
-                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  <p className="text-xs font-bold">{opt.title}</p>
-                  <p className={`text-[10px] mt-0.5 ${txType === opt.id ? 'opacity-85' : 'text-slate-400'}`}>
-                    {opt.desc}
-                  </p>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className={`grid grid-cols-1 ${isRepayModal ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-3`}>
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-xs font-semibold text-slate-600">Amount (₹) *</label>
-                {txType === 'UDHAR_REPAID' && selectedTxStats && selectedTxStats.udharBalance > 0 && (
+                {isRepayModal && selectedTxStats && selectedTxStats.udharBalance > 0 && (
                   <button
                     type="button"
                     onClick={() => setTxAmount(selectedTxStats.udharBalance)}
@@ -1190,21 +1066,17 @@ export const LabourManagementPage: React.FC = () => {
               onChange={(m) => setTxPaymentMode(m)}
             />
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Remarks / Note</label>
-              <input
-                value={txRemarks}
-                onChange={(e) => setTxRemarks(e.target.value)}
-                placeholder={
-                  txType === 'UDHAR_GIVEN'
-                    ? 'Reason for Udhar'
-                    : txType === 'UDHAR_REPAID'
-                    ? 'Repayment / Salary cut'
-                    : 'e.g. Today roji / overtime'
-                }
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
-              />
-            </div>
+            {!isRepayModal && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Remarks</label>
+                <input
+                  value={txRemarks}
+                  onChange={(e) => setTxRemarks(e.target.value)}
+                  placeholder="Optional remarks"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+                />
+              </div>
+            )}
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
@@ -1218,9 +1090,11 @@ export const LabourManagementPage: React.FC = () => {
             <button
               type="submit"
               disabled={!txLabourId || Number(txAmount) <= 0}
-              className="px-5 py-2 text-xs font-bold text-white bg-[#00254f] hover:bg-[#001d3f] disabled:opacity-50 rounded-xl"
+              className={`px-5 py-2 text-xs font-bold text-white disabled:opacity-50 rounded-xl ${
+                isRepayModal ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-[#00254f] hover:bg-[#001d3f]'
+              }`}
             >
-              {editingTx ? 'Update Entry' : 'Save Entry'}
+              {editingTx ? 'Update Entry' : isRepayModal ? 'Save Repayment' : 'Save Upaad'}
             </button>
           </div>
         </form>
@@ -1230,35 +1104,29 @@ export const LabourManagementPage: React.FC = () => {
       <Modal
         open={Boolean(khataLabour)}
         onClose={() => setKhataLabourId(null)}
-        title={khataLabour ? `${khataLabour.name} (${khataLabour.labourCode}) — Khata` : ''}
+        title={khataLabour ? `${khataLabour.name} (${khataLabour.labourCode}) — Upaad Khata` : ''}
         subtitle={khataLabour ? `${khataLabour.role}${khataLabour.mobile ? ` • ${khataLabour.mobile}` : ''}` : ''}
         maxWidth="4xl"
       >
         {khataLabour && khataStats && (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3 rounded-xl bg-blue-50 border border-blue-200">
-                <p className="text-[11px] font-semibold text-blue-700">Total Daily Paid</p>
-                <p className="text-lg font-extrabold text-blue-900 mt-0.5 tabular-nums">
-                  {formatINR(khataStats.totalDailyPaid)}
-                </p>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="p-3 rounded-xl bg-rose-50 border border-rose-200">
-                <p className="text-[11px] font-semibold text-rose-700">Total Udhar Liya</p>
+                <p className="text-[11px] font-semibold text-rose-700">Total Upaad Taken</p>
                 <p className="text-lg font-extrabold text-rose-900 mt-0.5 tabular-nums">
                   {formatINR(khataStats.totalUdharTaken)}
                 </p>
               </div>
               <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                <p className="text-[11px] font-semibold text-emerald-700">Total De Diye</p>
+                <p className="text-[11px] font-semibold text-emerald-700">Total Repaid</p>
                 <p className="text-lg font-extrabold text-emerald-900 mt-0.5 tabular-nums">
                   {formatINR(khataStats.totalUdharRepaid)}
                 </p>
               </div>
               <div className="p-3 rounded-xl bg-[#00254f] text-white">
-                <p className="text-[11px] font-semibold text-blue-200">Udhar Baki</p>
+                <p className="text-[11px] font-semibold text-blue-200">Upaad Baki</p>
                 <p className="text-lg font-extrabold text-[#fe7702] mt-0.5 tabular-nums">
-                  {formatINR(khataStats.udharBalance)}
+                  {formatINR(Math.max(0, khataStats.udharBalance))}
                 </p>
               </div>
             </div>
@@ -1267,35 +1135,53 @@ export const LabourManagementPage: React.FC = () => {
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => openNewTx(khataLabour.id, 'DAILY_PAY')}
+                  onClick={() => openNewUpaad(khataLabour.id)}
                   className="px-3 py-1.5 rounded-xl bg-[#00254f] text-white text-xs font-bold"
                 >
-                  + Daily Payment
+                  + Add Upaad
                 </button>
-                <button
-                  type="button"
-                  onClick={() => openNewTx(khataLabour.id, 'UDHAR_GIVEN')}
-                  className="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold"
-                >
-                  + Give Udhar
-                </button>
-                {khataStats.udharBalance > 0 && (
+                {khataStats.udharBalance > 0.01 && (
                   <button
                     type="button"
-                    onClick={() => openNewTx(khataLabour.id, 'UDHAR_REPAID')}
+                    onClick={() => openRepay(khataLabour.id)}
                     className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold"
                   >
-                    + Repay Udhar
+                    Repay
                   </button>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
-              >
-                <Printer className="w-3.5 h-3.5" /> Print
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={khataEntries.length === 0}
+                  onClick={() => {
+                    const headers = ['Date', 'Type', 'Payment Mode', 'Remarks', 'Amount (INR)', 'Running Upaad Baki (INR)'];
+                    const csvRows = khataEntries.map(({ tx, runningUdhar }) => [
+                      tx.date,
+                      getEntryTypeMeta(tx.entryType).label,
+                      tx.paymentMode,
+                      tx.remarks || '',
+                      tx.amount,
+                      runningUdhar,
+                    ]);
+                    exportToCSV(
+                      `labour-khata-${khataLabour.labourCode}-${getTodayISO()}.csv`,
+                      headers,
+                      csvRows
+                    );
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 hover:border-emerald-200 text-xs font-bold disabled:opacity-40 disabled:pointer-events-none"
+                >
+                  <Download className="w-3.5 h-3.5" /> Export CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+                >
+                  <Printer className="w-3.5 h-3.5" /> Print
+                </button>
+              </div>
             </div>
 
             <div className="border border-slate-200 rounded-2xl overflow-hidden">
@@ -1308,7 +1194,7 @@ export const LabourManagementPage: React.FC = () => {
                       <th className="px-3 py-2.5 text-left">Mode</th>
                       <th className="px-3 py-2.5 text-left">Remarks</th>
                       <th className="px-3 py-2.5 text-right">Amount</th>
-                      <th className="px-3 py-2.5 text-right">Udhar Baki</th>
+                      <th className="px-3 py-2.5 text-right">Upaad Baki</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -1333,7 +1219,7 @@ export const LabourManagementPage: React.FC = () => {
                             <td className="px-3 py-2 text-slate-500">{tx.remarks || '-'}</td>
                             <td className="px-3 py-2 text-right font-bold tabular-nums">{formatINR(tx.amount)}</td>
                             <td className="px-3 py-2 text-right font-extrabold text-[#00254f] tabular-nums">
-                              {formatINR(runningUdhar)}
+                              {formatINR(Math.max(0, runningUdhar))}
                             </td>
                           </tr>
                         );

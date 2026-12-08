@@ -141,8 +141,8 @@ export const InwardOutwardPage: React.FC = () => {
   const [inwRateUnit, setInwRateUnit] = useState<PurchaseRateUnit>('Per TON');
   const [inwDiscount, setInwDiscount] = useState<number>(0);
   const [inwFreightCharges, setInwFreightCharges] = useState<number>(0);
-  const [inwGstMode, setInwGstMode] = useState<GstMode>('CGST_SGST');
-  const [inwTaxPercent, setInwTaxPercent] = useState<number>(5);
+  const [inwGstMode, setInwGstMode] = useState<GstMode>('NONE');
+  const [inwTaxPercent, setInwTaxPercent] = useState<number>(0);
   const [inwPaymentDueDate, setInwPaymentDueDate] = useState(addDaysISO(getTodayISO(), 15));
   const [inwVehicleType, setInwVehicleType] = useState<VehicleType>('Own');
   const [inwVehicleId, setInwVehicleId] = useState<string>('');
@@ -167,8 +167,8 @@ export const InwardOutwardPage: React.FC = () => {
   const [outRateUnit, setOutRateUnit] = useState<SalesRateUnit>('Per Brick');
   const [outDiscount, setOutDiscount] = useState<number>(0);
   const [outAdditionalCharges, setOutAdditionalCharges] = useState<number>(0);
-  const [outGstMode, setOutGstMode] = useState<GstMode>('CGST_SGST');
-  const [outTaxPercent, setOutTaxPercent] = useState<number>(5);
+  const [outGstMode, setOutGstMode] = useState<GstMode>('NONE');
+  const [outTaxPercent, setOutTaxPercent] = useState<number>(0);
   const [outDueDate, setOutDueDate] = useState(addDaysISO(getTodayISO(), 15));
   const [outVehicleType, setOutVehicleType] = useState<VehicleType>('Own');
   const [outVehicleId, setOutVehicleId] = useState<string>('');
@@ -260,7 +260,6 @@ export const InwardOutwardPage: React.FC = () => {
   const resetInwardToDefaults = () => {
     const today = getTodayISO();
     const defaultMat = state.rawMaterials[0];
-    const defaultOwnVeh = state.vehicles.find((v) => v.type === 'Own');
     setInwDate(today);
     setInwPartyId(suppliers[0]?.id || '');
     setInwRawMaterialId(defaultMat?.id || '');
@@ -270,15 +269,17 @@ export const InwardOutwardPage: React.FC = () => {
     setInwRateUnit((defaultMat?.preferredUnit || 'TON') === 'KG' ? 'Per KG' : 'Per TON');
     setInwDiscount(0);
     setInwFreightCharges(0);
-    setInwGstMode(state.settings.gstEnabled ? state.settings.gstMode : 'NONE');
-    setInwTaxPercent(5);
-    setInwPaymentDueDate(addDaysISO(today, state.settings.defaultPaymentTermsDays || 15));
-    setInwVehicleType(state.settings.defaultVehicleType || 'Own');
-    setInwVehicleId(defaultOwnVeh?.id || '');
-    setInwVehicleNumber(defaultOwnVeh?.vehicleNumber || '');
+    setInwGstMode('NONE');
+    setInwTaxPercent(0);
+    setInwPaymentDueDate(today);
+    setInwVehicleType('Own');
+    setInwVehicleId('');
+    setInwVehicleNumber('');
     setInwDriverName('');
     setInwChallanNumber('');
-    handleReceivingPartyChange('__FACTORY__');
+    setInwReceivingPartyId('__FACTORY__');
+    setInwFactoryDeliveryAddress('');
+    setInwDeliveryPerson('');
     setInwRemarks('');
     setInwInitialAmountPaid(0);
     setInwInitialPaymentMode('Bank Transfer');
@@ -292,23 +293,22 @@ export const InwardOutwardPage: React.FC = () => {
     const defaultOwnVeh = state.vehicles.find((v) => v.type === 'Own');
     setOutDate(today);
     setOutPartyId(defaultCust?.id || '');
-    const addrs = defaultCust ? state.partyAddresses.filter((a) => a.partyId === defaultCust.id) : [];
-    setOutDeliveryAddressId(addrs[0]?.id || '');
+    setOutDeliveryAddressId('');
     setOutProductId(defaultProd?.id || '');
     setOutQuantity(1000);
     setOutSellingRate(defaultProd?.defaultSellingRate || 8);
     setOutRateUnit(defaultProd?.defaultRateUnit || 'Per Brick');
     setOutDiscount(0);
     setOutAdditionalCharges(0);
-    setOutGstMode(state.settings.gstEnabled ? state.settings.gstMode : 'NONE');
-    setOutTaxPercent(5);
-    setOutDueDate(addDaysISO(today, state.settings.defaultPaymentTermsDays || 15));
+    setOutGstMode('NONE');
+    setOutTaxPercent(0);
+    setOutDueDate(today);
     setOutVehicleType(state.settings.defaultVehicleType || 'Own');
     setOutVehicleId(defaultOwnVeh?.id || '');
     setOutVehicleNumber(defaultOwnVeh?.vehicleNumber || '');
     setOutDriverName('');
     setOutChallanNumber('');
-    setOutDeliveryPerson(defaultCust?.contactPerson || defaultCust?.partyName || '');
+    setOutDeliveryPerson('');
     setOutRemarks('');
     setOutInitialAmountReceived(0);
     setOutInitialPaymentMode('Bank Transfer');
@@ -327,23 +327,24 @@ export const InwardOutwardPage: React.FC = () => {
         if (d.inwUnit) setInwUnit(d.inwUnit);
         if (d.inwPurchaseRate !== undefined) setInwPurchaseRate(Number(d.inwPurchaseRate) || 0);
         if (d.inwRateUnit) setInwRateUnit(d.inwRateUnit);
-        if (d.inwDiscount !== undefined) setInwDiscount(Number(d.inwDiscount) || 0);
-        if (d.inwFreightCharges !== undefined) setInwFreightCharges(Number(d.inwFreightCharges) || 0);
-        if (d.inwGstMode) setInwGstMode(d.inwGstMode);
-        if (d.inwTaxPercent !== undefined) setInwTaxPercent(Number(d.inwTaxPercent) || 0);
-        if (d.inwPaymentDueDate) setInwPaymentDueDate(d.inwPaymentDueDate);
-        if (d.inwVehicleType) setInwVehicleType(d.inwVehicleType);
-        if (d.inwVehicleId !== undefined) setInwVehicleId(d.inwVehicleId);
-        if (d.inwVehicleNumber !== undefined) setInwVehicleNumber(d.inwVehicleNumber);
-        if (d.inwDriverName !== undefined) setInwDriverName(d.inwDriverName);
-        if (d.inwChallanNumber !== undefined) setInwChallanNumber(d.inwChallanNumber);
-        if (d.inwReceivingPartyId !== undefined) setInwReceivingPartyId(d.inwReceivingPartyId);
-        if (d.inwFactoryDeliveryAddress !== undefined) setInwFactoryDeliveryAddress(d.inwFactoryDeliveryAddress);
-        if (d.inwDeliveryPerson !== undefined) setInwDeliveryPerson(d.inwDeliveryPerson);
         if (d.inwRemarks !== undefined) setInwRemarks(d.inwRemarks);
-        if (d.inwInitialAmountPaid !== undefined) setInwInitialAmountPaid(Number(d.inwInitialAmountPaid) || 0);
         if (d.inwInitialPaymentMode) setInwInitialPaymentMode(d.inwInitialPaymentMode);
-        if (d.inwInitialPaymentRef !== undefined) setInwInitialPaymentRef(d.inwInitialPaymentRef);
+        // Reset removed fields so stale drafts never apply hidden values
+        setInwDiscount(0);
+        setInwFreightCharges(0);
+        setInwGstMode('NONE');
+        setInwTaxPercent(0);
+        setInwPaymentDueDate(d.inwDate || getTodayISO());
+        setInwVehicleType('Own');
+        setInwVehicleId('');
+        setInwVehicleNumber('');
+        setInwDriverName('');
+        setInwChallanNumber('');
+        setInwReceivingPartyId('__FACTORY__');
+        setInwFactoryDeliveryAddress('');
+        setInwDeliveryPerson('');
+        setInwInitialAmountPaid(0);
+        setInwInitialPaymentRef('');
         return true;
       }
     } catch {
@@ -359,26 +360,27 @@ export const InwardOutwardPage: React.FC = () => {
         const d = JSON.parse(raw);
         if (d.outDate) setOutDate(d.outDate);
         if (d.outPartyId !== undefined) setOutPartyId(d.outPartyId);
-        if (d.outDeliveryAddressId !== undefined) setOutDeliveryAddressId(d.outDeliveryAddressId);
         if (d.outProductId !== undefined) setOutProductId(d.outProductId);
         if (d.outQuantity !== undefined) setOutQuantity(Number(d.outQuantity) || 0);
         if (d.outSellingRate !== undefined) setOutSellingRate(Number(d.outSellingRate) || 0);
         if (d.outRateUnit) setOutRateUnit(d.outRateUnit);
-        if (d.outDiscount !== undefined) setOutDiscount(Number(d.outDiscount) || 0);
-        if (d.outAdditionalCharges !== undefined) setOutAdditionalCharges(Number(d.outAdditionalCharges) || 0);
-        if (d.outGstMode) setOutGstMode(d.outGstMode);
-        if (d.outTaxPercent !== undefined) setOutTaxPercent(Number(d.outTaxPercent) || 0);
-        if (d.outDueDate) setOutDueDate(d.outDueDate);
         if (d.outVehicleType) setOutVehicleType(d.outVehicleType);
         if (d.outVehicleId !== undefined) setOutVehicleId(d.outVehicleId);
         if (d.outVehicleNumber !== undefined) setOutVehicleNumber(d.outVehicleNumber);
-        if (d.outDriverName !== undefined) setOutDriverName(d.outDriverName);
-        if (d.outChallanNumber !== undefined) setOutChallanNumber(d.outChallanNumber);
-        if (d.outDeliveryPerson !== undefined) setOutDeliveryPerson(d.outDeliveryPerson);
         if (d.outRemarks !== undefined) setOutRemarks(d.outRemarks);
         if (d.outInitialAmountReceived !== undefined) setOutInitialAmountReceived(Number(d.outInitialAmountReceived) || 0);
         if (d.outInitialPaymentMode) setOutInitialPaymentMode(d.outInitialPaymentMode);
-        if (d.outInitialPaymentRef !== undefined) setOutInitialPaymentRef(d.outInitialPaymentRef);
+        // Reset removed fields so stale drafts never apply hidden values
+        setOutDeliveryAddressId('');
+        setOutDiscount(0);
+        setOutAdditionalCharges(0);
+        setOutGstMode('NONE');
+        setOutTaxPercent(0);
+        setOutDueDate(d.outDate || getTodayISO());
+        setOutChallanNumber('');
+        setOutDriverName('');
+        setOutDeliveryPerson('');
+        setOutInitialPaymentRef('');
         return true;
       }
     } catch {
@@ -1006,8 +1008,8 @@ export const InwardOutwardPage: React.FC = () => {
           {/* ===================== INWARD FORM ===================== */}
           {activeTab === 'Inward' && (
             <form noValidate onSubmit={handleInwardSubmit} className="space-y-2.5">
-              {/* Row 1: Date, Supplier, Company, Challan, Due Date */}
-              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
+              {/* Row 1: Date & Supplier */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 mb-1">Inward Date</label>
                   <input
@@ -1043,32 +1045,6 @@ export const InwardOutwardPage: React.FC = () => {
                       </option>
                     ))}
                   </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Company Name (Auto)</label>
-                  <input
-                    readOnly
-                    value={selectedInwCompany ? selectedInwCompany.name : 'Other / No Company'}
-                    className="w-full px-2.5 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-600"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Challan No. (Optional)</label>
-                  <input
-                    value={inwChallanNumber}
-                    onChange={(e) => setInwChallanNumber(e.target.value)}
-                    placeholder="Optional challan no."
-                    className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Due Date</label>
-                  <input
-                    type="date"
-                    value={inwPaymentDueDate}
-                    onChange={(e) => setInwPaymentDueDate(e.target.value)}
-                    className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl"
-                  />
                 </div>
               </div>
 
@@ -1231,476 +1207,14 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Row 3: Discounts, Freight, GST & Initial Settlement side by side */}
-              <div className="grid grid-cols-2 sm:grid-cols-7 gap-2.5 p-2.5 rounded-2xl bg-blue-50/40 border border-blue-100">
+              {/* Row 3: Payment Mode & Remarks */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-2.5 rounded-2xl bg-blue-50/40 border border-blue-100 items-end">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Discount</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={inwDiscount}
-                    onChange={(e) => setInwDiscount(Number(e.target.value))}
-                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-xl"
+                  <PaymentModeSelector
+                    value={inwInitialPaymentMode}
+                    onChange={(mode) => setInwInitialPaymentMode(mode as PaymentMode)}
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-xl font-medium"
                   />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Freight / Charges</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={inwFreightCharges}
-                    onChange={(e) => setInwFreightCharges(Number(e.target.value))}
-                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">GST Mode</label>
-                  <select
-                    value={inwGstMode}
-                    onChange={(e) => setInwGstMode(e.target.value as GstMode)}
-                    className="w-full px-2 py-1.5 text-xs bg-white border border-slate-200 rounded-xl"
-                  >
-                    <option value="CGST_SGST">CGST + SGST</option>
-                    <option value="IGST">IGST</option>
-                    <option value="NONE">No GST</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Tax %</label>
-                  <input
-                    type="number"
-                    disabled={inwGstMode === 'NONE'}
-                    value={inwGstMode === 'NONE' ? 0 : inwTaxPercent}
-                    onChange={(e) => setInwTaxPercent(Number(e.target.value))}
-                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-xl"
-                  />
-                </div>
-                {!editingInward && (
-                  <>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Amount Paid (Opt.)</label>
-                      <input
-                        type="number"
-                        min={0}
-                        step="0.01"
-                        value={inwInitialAmountPaid || ''}
-                        onChange={(e) => setInwInitialAmountPaid(Number(e.target.value))}
-                        placeholder="0 (Unpaid)"
-                        className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-xl"
-                      />
-                    </div>
-                    <div>
-                      <PaymentModeSelector
-                        value={inwInitialPaymentMode}
-                        onChange={(mode) => setInwInitialPaymentMode(mode as PaymentMode)}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Payment Ref</label>
-                      <input
-                        value={inwInitialPaymentRef}
-                        onChange={(e) => setInwInitialPaymentRef(e.target.value)}
-                        placeholder="UTR / Ref No."
-                        className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-xl"
-                      />
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {/* Row 4: Vehicle & Driver */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Vehicle Type</label>
-                  <select
-                    value={inwVehicleType}
-                    onChange={(e) => {
-                      const vt = e.target.value as VehicleType;
-                      setInwVehicleType(vt);
-                      const match = state.vehicles.find((v) => v.type === vt);
-                      setInwVehicleId(match?.id || '');
-                      setInwVehicleNumber(match?.vehicleNumber || '');
-                    }}
-                    className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl bg-white"
-                  >
-                    <option value="Own">Own Vehicle</option>
-                    <option value="Hired">Hired Vehicle</option>
-                  </select>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[11px] font-semibold text-slate-600">Registered Vehicle</label>
-                    <button
-                      type="button"
-                      onClick={() => setQuickVehOpen((v) => !v)}
-                      className="text-[11px] font-bold text-blue-600 hover:text-blue-700"
-                    >
-                      {quickVehOpen ? 'Close' : '+ Add Vehicle'}
-                    </button>
-                  </div>
-                  <select
-                    value={inwVehicleId}
-                    onChange={(e) => {
-                      const id = e.target.value;
-                      setInwVehicleId(id);
-                      const match = state.vehicles.find((v) => v.id === id);
-                      if (match) {
-                        setInwVehicleNumber(match.vehicleNumber);
-                        setInwVehicleType(match.type);
-                      }
-                    }}
-                    className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl bg-white"
-                  >
-                    <option value="">-- Manual / None --</option>
-                    {state.vehicles
-                      .filter((v) => v.type === inwVehicleType)
-                      .map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.vehicleName} ({v.vehicleNumber})
-                        </option>
-                      ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Vehicle Number</label>
-                  <input
-                    value={inwVehicleNumber}
-                    onChange={(e) => setInwVehicleNumber(e.target.value.toUpperCase())}
-                    placeholder="GJ-16-XX-0000"
-                    className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl uppercase font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Driver Name</label>
-                  <input
-                    value={inwDriverName}
-                    onChange={(e) => setInwDriverName(e.target.value)}
-                    placeholder="Driver name"
-                    className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl"
-                  />
-                </div>
-              </div>
-
-              {/* Quick Add Vehicle Drawer */}
-              {quickVehOpen && (
-                <div className="p-2.5 bg-blue-50/70 border border-blue-200 rounded-2xl space-y-2">
-                  <p className="text-xs font-bold text-blue-900">+ Quick Add Vehicle</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                    <input
-                      value={quickVehName}
-                      onChange={(e) => setQuickVehName(e.target.value)}
-                      placeholder="Vehicle Name (e.g. Tipper 1)"
-                      className="px-3 py-1.5 text-xs bg-white border border-blue-200 rounded-xl"
-                      autoFocus
-                    />
-                    <input
-                      value={quickVehNum}
-                      onChange={(e) => setQuickVehNum(e.target.value.toUpperCase())}
-                      placeholder="GJ-16-XX-0000"
-                      className="px-3 py-1.5 text-xs bg-white border border-blue-200 rounded-xl uppercase font-mono"
-                    />
-                    <select
-                      value={quickVehType}
-                      onChange={(e) => setQuickVehType(e.target.value as VehicleType)}
-                      className="px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-xl"
-                    >
-                      <option value="Own">Own</option>
-                      <option value="Hired">Hired</option>
-                    </select>
-                    <div className="flex gap-1.5">
-                      <input
-                        value={quickVehOwner}
-                        onChange={(e) => setQuickVehOwner(e.target.value)}
-                        placeholder="Owner Name"
-                        className="flex-1 min-w-0 px-2 py-1.5 text-xs bg-white border border-blue-200 rounded-xl"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!quickVehName.trim() || !quickVehNum.trim()) return;
-                          const created = addVehicle({
-                            vehicleName: quickVehName.trim(),
-                            vehicleNumber: quickVehNum.trim().toUpperCase(),
-                            owner: quickVehOwner.trim() || state.settings.businessName,
-                            type: quickVehType,
-                            purchaseCost: 0,
-                            additionalCost: 0,
-                            status: 'Active',
-                          });
-                          setInwVehicleType(created.type);
-                          setInwVehicleId(created.id);
-                          setInwVehicleNumber(created.vehicleNumber);
-                          setQuickVehName('');
-                          setQuickVehNum('');
-                          setQuickVehOpen(false);
-                        }}
-                        className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl whitespace-nowrap"
-                      >
-                        Save
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Quick Add Receiving Person Drawer */}
-              {quickPersonOpen && (
-                <div className="p-2.5 bg-blue-50/80 border border-blue-200 rounded-2xl space-y-2">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-bold text-blue-900">+ Quick Add Receiving Person / Party</p>
-                    <button
-                      type="button"
-                      onClick={() => setQuickPersonOpen(false)}
-                      className="text-xs text-slate-400 hover:text-slate-600 font-bold"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-6 gap-2">
-                    <input
-                      value={quickPersonName}
-                      onChange={(e) => setQuickPersonName(e.target.value)}
-                      placeholder="Person / Party Name *"
-                      className="sm:col-span-2 px-3 py-1.5 text-xs bg-white border border-blue-200 rounded-xl font-medium"
-                      autoFocus
-                    />
-                    <select
-                      value={quickPersonType}
-                      onChange={(e) => setQuickPersonType(e.target.value as PartyType)}
-                      className="px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-xl"
-                    >
-                      <option value="Customer">Customer</option>
-                      <option value="Supplier">Supplier</option>
-                      <option value="Both">Both (Supplier & Customer)</option>
-                    </select>
-                    <input
-                      value={quickPersonPhone}
-                      onChange={(e) => setQuickPersonPhone(e.target.value)}
-                      placeholder="Phone (Optional)"
-                      className="px-3 py-1.5 text-xs bg-white border border-blue-200 rounded-xl"
-                    />
-                    <input
-                      value={quickPersonAddress}
-                      onChange={(e) => setQuickPersonAddress(e.target.value)}
-                      placeholder="Initial Site Address"
-                      className="px-3 py-1.5 text-xs bg-white border border-blue-200 rounded-xl"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!quickPersonName.trim()) return;
-                        const created = addParty({
-                          partyName: quickPersonName.trim(),
-                          type: quickPersonType,
-                          companyId: null,
-                          contactPerson: quickPersonName.trim(),
-                          mobile: quickPersonPhone.trim(),
-                          city: quickPersonCity.trim() || 'Dahej',
-                          state: 'Gujarat',
-                          pinCode: '',
-                          status: 'Active',
-                        });
-                        if (quickPersonAddress.trim()) {
-                          const newAddr = addAddress({
-                            partyId: created.id,
-                            addressName: 'Site Address',
-                            fullAddress: quickPersonAddress.trim(),
-                            city: quickPersonCity.trim() || 'Dahej',
-                            state: 'Gujarat',
-                            pinCode: '',
-                            contactPerson: quickPersonName.trim(),
-                            contactNumber: quickPersonPhone.trim() || '',
-                            isDefault: true,
-                          });
-                          handleReceivingPartyChange(created.id);
-                          setInwFactoryDeliveryAddress(formatAddrOption(newAddr));
-                        } else {
-                          handleReceivingPartyChange(created.id);
-                        }
-                        setQuickPersonName('');
-                        setQuickPersonPhone('');
-                        setQuickPersonAddress('');
-                        setQuickPersonCity('Dahej');
-                        setQuickPersonOpen(false);
-                      }}
-                      className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl whitespace-nowrap"
-                    >
-                      Save Person
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Quick Add Inward Address Drawer */}
-              {quickAddrOpen && (
-                <div className="p-2.5 bg-emerald-50/80 border border-emerald-200 rounded-2xl space-y-2">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-bold text-emerald-900">
-                      + Add New Address for {selectedReceivingParty ? selectedReceivingParty.partyName : 'Own Factory'}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setQuickAddrOpen(false)}
-                      className="text-xs text-slate-400 hover:text-slate-600 font-bold"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-6 gap-2">
-                    <input
-                      value={quickAddrName}
-                      onChange={(e) => setQuickAddrName(e.target.value)}
-                      placeholder="Site Label (e.g. Site 2)"
-                      className="px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-xl"
-                      autoFocus
-                    />
-                    <input
-                      value={quickAddrFull}
-                      onChange={(e) => setQuickAddrFull(e.target.value)}
-                      placeholder="Full Address / Plot / Street *"
-                      className="sm:col-span-2 px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-xl"
-                    />
-                    <input
-                      value={quickAddrCity}
-                      onChange={(e) => setQuickAddrCity(e.target.value)}
-                      placeholder="City"
-                      className="px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-xl"
-                    />
-                    <input
-                      value={quickAddrPhone}
-                      onChange={(e) => setQuickAddrPhone(e.target.value)}
-                      placeholder="Phone (Optional)"
-                      className="px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-xl"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!quickAddrFull.trim()) return;
-                        if (inwReceivingPartyId && inwReceivingPartyId !== '__FACTORY__') {
-                          const newAddr = addAddress({
-                            partyId: inwReceivingPartyId,
-                            addressName: quickAddrName.trim() || 'Site Address',
-                            fullAddress: quickAddrFull.trim(),
-                            city: quickAddrCity.trim() || 'Dahej',
-                            state: 'Gujarat',
-                            pinCode: quickAddrPin.trim() || '',
-                            contactPerson: quickAddrContact.trim() || '',
-                            contactNumber: quickAddrPhone.trim() || '',
-                            isDefault: inwReceivingPartyAddresses.length === 0,
-                          });
-                          const formatted = formatAddrOption(newAddr);
-                          setInwFactoryDeliveryAddress(formatted);
-                        } else {
-                          const newFactoryAddr = `${quickAddrName.trim() ? `${quickAddrName.trim()} — ` : ''}${quickAddrFull.trim()}, ${quickAddrCity.trim() || 'Dahej'}, Gujarat${quickAddrPin.trim() ? ` - ${quickAddrPin.trim()}` : ''}`;
-                          setInwFactoryDeliveryAddress(newFactoryAddr);
-                          updateSettings({
-                            ...state.settings,
-                            defaultFactoryAddress: newFactoryAddr,
-                          });
-                        }
-                        setQuickAddrName('');
-                        setQuickAddrFull('');
-                        setQuickAddrPin('');
-                        setQuickAddrContact('');
-                        setQuickAddrPhone('');
-                        setQuickAddrOpen(false);
-                      }}
-                      className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl whitespace-nowrap"
-                    >
-                      Save Address
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Row 5: Receiving Person, Delivery Address & Remarks */}
-              <div className="grid grid-cols-1 sm:grid-cols-6 gap-2.5">
-                <div className="sm:col-span-2">
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[11px] font-semibold text-slate-600">
-                      Receiving Person (Supplier / Customer)
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setQuickPersonOpen((v) => !v)}
-                      className="text-[11px] font-bold text-blue-600 hover:text-blue-700"
-                    >
-                      {quickPersonOpen ? 'Close' : '+ Add Person'}
-                    </button>
-                  </div>
-                  <select
-                    value={inwReceivingPartyId}
-                    onChange={(e) => handleReceivingPartyChange(e.target.value)}
-                    className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl bg-white"
-                  >
-                    <option value="__FACTORY__">
-                      Own Factory ({state.settings.defaultDeliveryPerson || state.settings.businessName || 'Plant'})
-                    </option>
-                    {state.parties.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.partyName} ({p.type})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="sm:col-span-2">
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[11px] font-semibold text-slate-600">
-                      Delivery Address {selectedReceivingParty ? `(${selectedReceivingParty.partyName})` : '(Own Factory)'}
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setQuickAddrOpen((v) => !v)}
-                      className="text-[11px] font-bold text-blue-600 hover:text-blue-700"
-                    >
-                      {quickAddrOpen ? 'Close' : '+ Add Address'}
-                    </button>
-                  </div>
-
-                  <select
-                    value={inwFactoryDeliveryAddress}
-                    onChange={(e) => setInwFactoryDeliveryAddress(e.target.value)}
-                    className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl bg-white"
-                  >
-                    {inwReceivingPartyId === '__FACTORY__' ? (
-                      <>
-                        <option value={state.settings.defaultFactoryAddress || 'Kiln Yard Gate 1, Plot 42, GIDC Dahej, Bharuch, Gujarat'}>
-                          Own Factory — {state.settings.defaultFactoryAddress || 'Kiln Yard Gate 1, Plot 42, GIDC Dahej, Bharuch, Gujarat'}
-                        </option>
-                        {inwFactoryDeliveryAddress &&
-                          inwFactoryDeliveryAddress !== (state.settings.defaultFactoryAddress || 'Kiln Yard Gate 1, Plot 42, GIDC Dahej, Bharuch, Gujarat') && (
-                            <option value={inwFactoryDeliveryAddress}>{inwFactoryDeliveryAddress}</option>
-                          )}
-                      </>
-                    ) : (
-                      <>
-                        {inwReceivingPartyAddresses.length === 0 ? (
-                          <option value="">
-                            {selectedReceivingParty
-                              ? `-- No address registered for ${selectedReceivingParty.partyName} (Click + Add Address) --`
-                              : '-- Select or Add Address --'}
-                          </option>
-                        ) : (
-                          inwReceivingPartyAddresses.map((a) => {
-                            const formatted = formatAddrOption(a);
-                            return (
-                              <option key={a.id} value={formatted}>
-                                {formatted} {a.isDefault ? '(Default)' : ''}
-                              </option>
-                            );
-                          })
-                        )}
-                        {inwFactoryDeliveryAddress &&
-                          !inwReceivingPartyAddresses.some((a) => formatAddrOption(a) === inwFactoryDeliveryAddress) && (
-                            <option value={inwFactoryDeliveryAddress}>{inwFactoryDeliveryAddress}</option>
-                          )}
-                      </>
-                    )}
-                  </select>
                 </div>
 
                 <div className="sm:col-span-2">
@@ -1709,7 +1223,7 @@ export const InwardOutwardPage: React.FC = () => {
                     value={inwRemarks}
                     onChange={(e) => setInwRemarks(e.target.value)}
                     placeholder="Optional remarks or notes"
-                    className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-xl"
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-xl"
                   />
                 </div>
               </div>
@@ -1752,8 +1266,8 @@ export const InwardOutwardPage: React.FC = () => {
           {/* ===================== OUTWARD FORM ===================== */}
           {activeTab === 'Outward' && (
             <form noValidate onSubmit={handleOutwardSubmit} className="space-y-2.5">
-              {/* Row 1: Date, Customer, Company & Delivery Address */}
-              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
+              {/* Row 1: Date & Customer */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 mb-1">Dispatch Date</label>
                   <input
@@ -1779,12 +1293,7 @@ export const InwardOutwardPage: React.FC = () => {
                   </div>
                   <select
                     value={outPartyId}
-                    onChange={(e) => {
-                      const id = e.target.value;
-                      setOutPartyId(id);
-                      const addrs = state.partyAddresses.filter((a) => a.partyId === id);
-                      setOutDeliveryAddressId(addrs[0]?.id || '');
-                    }}
+                    onChange={(e) => setOutPartyId(e.target.value)}
                     className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
                   >
                     <option value="">-- Select Customer --</option>
@@ -1795,130 +1304,7 @@ export const InwardOutwardPage: React.FC = () => {
                     ))}
                   </select>
                 </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Company (Auto)</label>
-                  <input
-                    readOnly
-                    value={selectedOutCompany ? selectedOutCompany.name : 'Other / No Company'}
-                    className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-600"
-                  />
-                </div>
-                <div className="col-span-2">
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-[11px] font-semibold text-slate-600 flex items-center gap-1">
-                      <MapPin className="w-3 h-3 text-blue-600" /> Delivery Address
-                    </label>
-                    {outPartyId && (
-                      <button
-                        type="button"
-                        onClick={() => setQuickCustAddrOpen((v) => !v)}
-                        className="text-[11px] font-bold text-blue-600 hover:text-blue-700"
-                      >
-                        {quickCustAddrOpen ? 'Close' : '+ Add Address'}
-                      </button>
-                    )}
-                  </div>
-                  <select
-                    value={outDeliveryAddressId}
-                    onChange={(e) => setOutDeliveryAddressId(e.target.value)}
-                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl"
-                  >
-                    {outCustomerAddresses.length === 0 ? (
-                      <option value="">No registered addresses (Click + Add Address)</option>
-                    ) : (
-                      outCustomerAddresses.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.addressName} — {a.fullAddress}, {a.city} ({a.isDefault ? 'Default' : 'Site'})
-                        </option>
-                      ))
-                    )}
-                  </select>
-                </div>
               </div>
-
-              {/* Inline Quick Add Customer Delivery Address */}
-              {quickCustAddrOpen && (
-                <div className="p-2.5 bg-emerald-50/80 border border-emerald-200 rounded-xl space-y-2">
-                  <div className="flex items-center justify-between">
-                    <p className="text-[11px] font-bold text-emerald-900">
-                      + Add New Delivery Address for {selectedOutCustomer?.partyName}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setQuickCustAddrOpen(false)}
-                      className="text-xs text-slate-400 hover:text-slate-600 font-bold"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-8 gap-2">
-                    <input
-                      value={quickAddrName}
-                      onChange={(e) => setQuickAddrName(e.target.value)}
-                      placeholder="Site / Label *"
-                      className="px-2.5 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
-                      autoFocus
-                    />
-                    <input
-                      value={quickAddrFull}
-                      onChange={(e) => setQuickAddrFull(e.target.value)}
-                      placeholder="Full Address / Plot / Street *"
-                      className="col-span-2 px-2.5 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
-                    />
-                    <input
-                      value={quickAddrCity}
-                      onChange={(e) => setQuickAddrCity(e.target.value)}
-                      placeholder="City"
-                      className="px-2.5 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
-                    />
-                    <input
-                      value={quickAddrContact}
-                      onChange={(e) => setQuickAddrContact(e.target.value)}
-                      placeholder="Contact (Opt.)"
-                      className="px-2.5 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
-                    />
-                    <input
-                      value={quickAddrPhone}
-                      onChange={(e) => setQuickAddrPhone(e.target.value)}
-                      placeholder="Phone (Opt.)"
-                      className="px-2.5 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
-                    />
-                    <input
-                      value={quickAddrPin}
-                      onChange={(e) => setQuickAddrPin(e.target.value)}
-                      placeholder="Pincode"
-                      className="px-2.5 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!quickAddrFull.trim() || !outPartyId) return;
-                        const newAddr = addAddress({
-                          partyId: outPartyId,
-                          addressName: quickAddrName.trim() || 'Site Address',
-                          fullAddress: quickAddrFull.trim(),
-                          city: quickAddrCity.trim() || selectedOutCustomer?.city || 'Dahej',
-                          state: selectedOutCustomer?.state || 'Gujarat',
-                          pinCode: quickAddrPin.trim() || selectedOutCustomer?.pinCode || '',
-                          contactPerson: quickAddrContact.trim() || selectedOutCustomer?.contactPerson || '',
-                          contactNumber: quickAddrPhone.trim() || selectedOutCustomer?.mobile || '',
-                          isDefault: outCustomerAddresses.length === 0,
-                        });
-                        setOutDeliveryAddressId(newAddr.id);
-                        setQuickAddrName('');
-                        setQuickAddrFull('');
-                        setQuickAddrPin('');
-                        setQuickAddrContact('');
-                        setQuickAddrPhone('');
-                        setQuickCustAddrOpen(false);
-                      }}
-                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg whitespace-nowrap"
-                    >
-                      Save Address
-                    </button>
-                  </div>
-                </div>
-              )}
 
               {/* Row 2: Product, Quantity, Rate & Invoice Total */}
               <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200 items-end">
@@ -2098,72 +1484,12 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Row 3: Discounts, Loading, Taxes, Due Date & Challan */}
-              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Discount</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={outDiscount}
-                    onChange={(e) => setOutDiscount(Number(e.target.value))}
-                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Loading Cost</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={outAdditionalCharges}
-                    onChange={(e) => setOutAdditionalCharges(Number(e.target.value))}
-                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">GST Mode</label>
-                  <select
-                    value={outGstMode}
-                    onChange={(e) => setOutGstMode(e.target.value as GstMode)}
-                    className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded-xl"
-                  >
-                    <option value="CGST_SGST">CGST + SGST</option>
-                    <option value="IGST">IGST</option>
-                    <option value="NONE">No GST</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Tax %</label>
-                  <input
-                    type="number"
-                    disabled={outGstMode === 'NONE'}
-                    value={outGstMode === 'NONE' ? 0 : outTaxPercent}
-                    onChange={(e) => setOutTaxPercent(Number(e.target.value))}
-                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Due Date</label>
-                  <input
-                    type="date"
-                    value={outDueDate}
-                    onChange={(e) => setOutDueDate(e.target.value)}
-                    className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Challan No. (Opt.)</label>
-                  <input
-                    value={outChallanNumber}
-                    onChange={(e) => setOutChallanNumber(e.target.value)}
-                    placeholder="Optional challan no."
-                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
-                  />
-                </div>
-              </div>
-
-              {/* Row 4: Payment & Vehicle Combined */}
-              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 p-2.5 rounded-xl bg-emerald-50/40 border border-emerald-100">
+              {/* Row 3: Payment & Vehicle Combined */}
+              <div
+                className={`grid grid-cols-2 ${
+                  !editingOutward ? 'sm:grid-cols-5' : 'sm:grid-cols-3'
+                } gap-2.5 p-2.5 rounded-xl bg-emerald-50/40 border border-emerald-100 items-end`}
+              >
                 {!editingOutward && (
                   <>
                     <div>
@@ -2182,15 +1508,6 @@ export const InwardOutwardPage: React.FC = () => {
                       value={outInitialPaymentMode}
                       onChange={(mode) => setOutInitialPaymentMode(mode as PaymentMode)}
                     />
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Payment Ref</label>
-                      <input
-                        value={outInitialPaymentRef}
-                        onChange={(e) => setOutInitialPaymentRef(e.target.value)}
-                        placeholder="UTR / Ref No."
-                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl"
-                      />
-                    </div>
                   </>
                 )}
                 <div>
@@ -2248,35 +1565,15 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Row 5: Driver, Delivery Person & Remarks */}
-              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Driver Name</label>
-                  <input
-                    value={outDriverName}
-                    onChange={(e) => setOutDriverName(e.target.value)}
-                    placeholder="Driver name"
-                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Delivery Person (Customer)</label>
-                  <input
-                    value={outDeliveryPerson}
-                    onChange={(e) => setOutDeliveryPerson(e.target.value)}
-                    placeholder="Site supervisor / Contact"
-                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
-                  />
-                </div>
-                <div className="sm:col-span-3">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Remarks</label>
-                  <input
-                    value={outRemarks}
-                    onChange={(e) => setOutRemarks(e.target.value)}
-                    placeholder="Delivery instructions / notes"
-                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
-                  />
-                </div>
+              {/* Row 4: Remarks */}
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Remarks</label>
+                <input
+                  value={outRemarks}
+                  onChange={(e) => setOutRemarks(e.target.value)}
+                  placeholder="Delivery instructions / notes"
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
+                />
               </div>
 
               <div className="flex items-center justify-between pt-2 border-t border-slate-100">

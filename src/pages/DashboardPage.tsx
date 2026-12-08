@@ -14,6 +14,7 @@ import {
   Plus,
   Flame,
   Wallet,
+  Download,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -32,7 +33,7 @@ import {
 } from 'recharts';
 import { useERP } from '../context/ERPContext';
 import { getDashboardMetrics, getPartyFinancialSummary } from '../utils/calculations';
-import { formatDate, formatINR, formatNumber, formatWeight } from '../utils/format';
+import { exportToCSV, formatDate, formatINR, formatNumber, formatWeight, getTodayISO } from '../utils/format';
 import { StatCard } from '../components/ui/StatCard';
 
 const CHART_COLORS = ['#00254f', '#fe7702', '#10b981', '#1b4f8c', '#64748b', '#ef4444'];
@@ -140,6 +141,43 @@ export const DashboardPage: React.FC = () => {
             Live brick kiln operations, inventory, billing & strict receivable/payable positions ({state.settings.financialYear}).
           </p>
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            const headers = ['Section / Metric', 'Value', 'Details / Period'];
+            const kpiRows: (string | number)[][] = [
+              ['Raw Material Received', formatWeight(metrics.totalRawMaterialReceivedKg), `${state.inwardTransactions.length} inward receipts`],
+              ['Raw Material Consumed', formatWeight(metrics.totalRawMaterialConsumedKg), `${state.productionTransactions.length} production runs`],
+              ['Bricks Manufactured', `${metrics.totalBricksManufactured} PCS`, 'Net good bricks produced'],
+              ['Bricks Dispatched', `${metrics.totalBricksDispatched} PCS`, `${state.outwardTransactions.length} outward deliveries`],
+              ['Available Bricks', `${metrics.availableFinishedBricks} PCS`, 'Across all brick types'],
+              ['Total Purchase Amount', metrics.totalPurchaseAmount, `${state.purchaseBills.length} purchase records`],
+              ['Total Sales Amount', metrics.totalSalesAmount, `${state.salesInvoices.length} sales records`],
+              ['Payments Received', metrics.paymentsReceived, `${state.customerPayments.length} customer receipts`],
+              ['Payments Made', metrics.paymentsMade, `${state.supplierPayments.length} supplier payments`],
+              ['Outstanding Receivables', metrics.outstandingReceivables, 'Customers owe us'],
+              ['Outstanding Payables', metrics.outstandingPayables, 'We owe suppliers'],
+              ['Net Outstanding Position', metrics.netOutstandingPosition, netPositive ? 'Net Receivable' : 'Net Payable'],
+              ['Vehicle Expenses', metrics.totalVehicleExpenses, `${state.vehicleExpenses.length} fleet expense logs`],
+              ['Machinery Cost', metrics.totalMachineryCost, `${(state.machines || []).length} machines`],
+            ];
+            const monthlyHeader: (string | number)[][] = [
+              ['', '', ''],
+              ['--- MONTHLY SUMMARY ---', '', ''],
+              ['Month', 'Inward (TON) / Consumed (TON) / Produced / Dispatched', 'Purchase / Sales / Received / Paid'],
+              ...monthlySeries.map((m) => [
+                m.label,
+                `In: ${m.inwardTon}T | Consumed: ${m.consumedTon}T | Produced: ${m.produced} | Dispatched: ${m.dispatched}`,
+                `Purchase: ${m.purchase} | Sales: ${m.sales} | Received: ${m.received} | Paid: ${m.paid}`,
+              ]),
+            ];
+            exportToCSV(`dashboard-overview-${getTodayISO()}.csv`, headers, [...kpiRows, ...monthlyHeader]);
+          }}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 hover:border-emerald-200 text-xs font-semibold transition-colors"
+          title="Export Dashboard Overview to CSV (Excel compatible)"
+        >
+          <Download className="w-3.5 h-3.5" /> Export CSV
+        </button>
       </div>
 
       {/* 9 Quick Actions */}

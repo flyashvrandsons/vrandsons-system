@@ -325,16 +325,7 @@ export interface VehicleExpense {
   isSampleData?: boolean;
 }
 
-export type MachineryCostCategory =
-  | 'Maintenance'
-  | 'Repair'
-  | 'Spare Parts'
-  | 'Service'
-  | 'Electrical'
-  | 'Oil & Lubrication'
-  | 'Overhaul'
-  | 'Installation'
-  | 'Other';
+export type MachineryCostCategory = string;
 
 export interface Machine {
   id: string;
@@ -416,6 +407,8 @@ export interface BusinessSettings {
   productUnits: string[];
   materialCategories: string[];
   productCategories: string[];
+  machineCategories?: string[];
+  machineryCostCategories?: string[];
   paymentModes: string[];
   defaultMinRawStockKg: number;
   defaultMinProductStock: number;
@@ -446,8 +439,50 @@ export interface ERPState {
   machineryCosts: MachineryCost[];
   labours: Labour[];
   labourTransactions: LabourTransaction[];
+  generatedBills: GeneratedBill[];
   stockAdjustments: StockAdjustment[];
   settings: BusinessSettings;
+}
+
+export type GeneratedBillType = 'TAX INVOICE' | 'RETAIL INVOICE' | 'OTHER INVOICE';
+export type GeneratedBillGstType = 'IN-STATE' | 'OUT-STATE' | 'NONE';
+
+export interface GeneratedBillItem {
+  id: string;
+  productName: string;
+  hsnCode?: string;
+  quantity: number;
+  rate: number;
+  total: number;
+}
+
+export interface GeneratedBill {
+  id: string;
+  billNumber: string;
+  billType: GeneratedBillType;
+  date: string; // YYYY-MM-DD
+  buyerName: string;
+  billName: string;
+  address: string;
+  gstNumber: string;
+  contactNo: string;
+  deliveryAddress: string;
+  gstType: GeneratedBillGstType;
+  items: GeneratedBillItem[];
+  totalQuantity: number;
+  subtotal: number;
+  cgstPercent: number;
+  cgstAmount: number;
+  sgstPercent: number;
+  sgstAmount: number;
+  igstPercent: number;
+  igstAmount: number;
+  roundOff?: number;
+  grandTotal: number;
+  bankBranch: string;
+  chequeNo: string;
+  chequeDate: string;
+  createdAt?: string;
 }
 
 export type LabourEntryType = 'DAILY_PAY' | 'UDHAR_GIVEN' | 'UDHAR_REPAID';

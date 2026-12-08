@@ -28,6 +28,7 @@ import {
   MachineryCost,
   Labour,
   LabourTransaction,
+  GeneratedBill,
   WeightUnit,
 } from '../types/erp';
 import { createDemoERPState, createEmptyERPState } from '../data/demoData';
@@ -66,6 +67,8 @@ import {
   upsertMachineryCostInSupabase,
   upsertLabourInSupabase,
   upsertLabourTransactionInSupabase,
+  upsertGeneratedBillInSupabase,
+  deleteGeneratedBillFromSupabase,
   upsertAdjustmentInSupabase,
   upsertStockAdjustmentInSupabase,
   upsertSettingsInSupabase,
@@ -170,6 +173,7 @@ interface ERPContextValue {
   lastSyncedAt: string | null;
   machinerySchemaReady: boolean;
   labourSchemaReady: boolean;
+  generatedBillsSchemaReady: boolean;
   refreshFromDatabase: (showToast?: boolean) => Promise<void>;
   toasts: ToastMessage[];
   addToast: (toast: Omit<ToastMessage, 'id'>) => void;
@@ -241,11 +245,20 @@ interface ERPContextValue {
   addLabourTransaction: (data: Omit<LabourTransaction, 'id' | 'financialYear'>) => boolean;
   updateLabourTransaction: (id: string, data: Partial<LabourTransaction>) => boolean;
   deleteLabourTransaction: (id: string) => void;
+  // Generated Bills
+  addGeneratedBill: (data: Omit<GeneratedBill, 'id' | 'createdAt'>) => GeneratedBill;
+  updateGeneratedBill: (id: string, data: Partial<GeneratedBill>) => GeneratedBill | null;
+  deleteGeneratedBill: (id: string) => void;
   // Stock adjustments
   addStockAdjustment: (data: Omit<StockAdjustment, 'id' | 'adjustmentNumber'>) => boolean;
   // Settings & Configurations
   updateSettings: (data: Partial<BusinessSettings>) => void;
   addPaymentMode: (mode: string) => void;
+  deletePaymentMode: (mode: string) => void;
+  addMachineCategory: (category: string) => void;
+  deleteMachineCategory: (category: string) => void;
+  addMachineryCostCategory: (category: string) => void;
+  deleteMachineryCostCategory: (category: string) => void;
 }
 
 const ERPContext = createContext<ERPContextValue | null>(null);
@@ -268,6 +281,7 @@ function loadInitialState(): ERPState {
           ...parsed,
           machines: Array.isArray(parsed.machines) ? parsed.machines : [],
           machineryCosts: Array.isArray(parsed.machineryCosts) ? parsed.machineryCosts : [],
+          generatedBills: Array.isArray(parsed.generatedBills) ? parsed.generatedBills : [],
         };
       }
     }
@@ -285,6 +299,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [machinerySchemaReady, setMachinerySchemaReady] = useState<boolean>(true);
   const [labourSchemaReady, setLabourSchemaReady] = useState<boolean>(true);
+  const [generatedBillsSchemaReady, setGeneratedBillsSchemaReady] = useState<boolean>(true);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [confirmOptions, setConfirmOptions] = useState<ConfirmDialogOptions | null>(null);
 
@@ -378,6 +393,10 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const nextReady = !remote.labourTablesMissing;
         return prev === nextReady ? prev : nextReady;
       });
+      setGeneratedBillsSchemaReady((prev) => {
+        const nextReady = !remote.generatedBillsTableMissing;
+        return prev === nextReady ? prev : nextReady;
+      });
 
       let stateChanged = false;
       setState((prev) => {
@@ -396,6 +415,11 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           machineryCosts: remote.machineryTablesMissing ? prev.machineryCosts : remote.partial.machineryCosts || [],
           labours: remote.labourTablesMissing ? prev.labours : remote.partial.labours || [],
           labourTransactions: remote.labourTablesMissing ? prev.labourTransactions : remote.partial.labourTransactions || [],
+          generatedBills: remote.generatedBillsTableMissing
+            ? (remote.partial.generatedBills && remote.partial.generatedBills.length > 0
+                ? remote.partial.generatedBills
+                : prev.generatedBills || [])
+            : remote.partial.generatedBills || [],
           settings: mergedSettings,
         };
         try {
@@ -440,6 +464,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       setMachinerySchemaReady(!remote.machineryTablesMissing);
       setLabourSchemaReady(!remote.labourTablesMissing);
+      setGeneratedBillsSchemaReady(!remote.generatedBillsTableMissing);
 
       setState((prev) => ({
         ...prev,
@@ -448,6 +473,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         machineryCosts: remote.machineryTablesMissing ? [] : remote.partial.machineryCosts || [],
         labours: remote.labourTablesMissing ? [] : remote.partial.labours || [],
         labourTransactions: remote.labourTablesMissing ? [] : remote.partial.labourTransactions || [],
+        generatedBills: remote.partial.generatedBills || [],
         settings: remote.partial.settings
           ? { ...prev.settings, ...remote.partial.settings }
           : prev.settings,
@@ -1004,13 +1030,13 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const calc = computePurchaseTotals(normalizedPayload);
 
-    // Check settled payments against bill
+    // Check explicitly settled payments against bill
     const billFin = getPurchaseBillFinancials(state, existingBill);
-    if (calc.finalAmount < billFin.settledAmount - 0.01) {
+    if (calc.finalAmount < billFin.explicitSettledAmount - 0.01) {
       addToast({
         type: 'error',
         title: 'Bill amount below settled payments',
-        description: `Already settled ${billFin.settledAmount.toLocaleString('en-IN')}. Adjust payments/debit notes first.`,
+        description: `Already settled ${billFin.explicitSettledAmount.toLocaleString('en-IN')}. Adjust payments/debit notes first.`,
       });
       return false;
     }
@@ -1111,7 +1137,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const fin = getPurchaseBillFinancials(state, existingBill);
-    if (fin.settledAmount > 0.01) {
+    if (fin.explicitSettledAmount > 0.01) {
       addToast({
         type: 'error',
         title: 'Linked payments exist',
@@ -1469,11 +1495,11 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const calc = computeSalesTotals(normalizedPayload);
     const invFin = getSalesInvoiceFinancials(state, existingInv);
-    if (calc.finalAmount < invFin.settledAmount - 0.01) {
+    if (calc.finalAmount < invFin.explicitSettledAmount - 0.01) {
       addToast({
         type: 'error',
         title: 'Invoice total below settled receipts',
-        description: `Already settled ${invFin.settledAmount.toLocaleString('en-IN')}. Adjust receipts/credit notes first.`,
+        description: `Already settled ${invFin.explicitSettledAmount.toLocaleString('en-IN')}. Adjust receipts/credit notes first.`,
       });
       return false;
     }
@@ -1562,7 +1588,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!existingInv) return false;
 
     const fin = getSalesInvoiceFinancials(state, existingInv);
-    if (fin.settledAmount > 0.01) {
+    if (fin.explicitSettledAmount > 0.01) {
       addToast({
         type: 'error',
         title: 'Linked receipts exist',
@@ -1929,10 +1955,18 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
       return false;
     }
+    const effectiveMachineId = data.machineId || (state.machines || [])[0]?.id || '';
+    if (!effectiveMachineId) {
+      addToast({ type: 'error', title: 'Please add a machine first' });
+      return false;
+    }
+    const effectiveDate = data.date || new Date().toISOString().slice(0, 10);
     const cost: MachineryCost = {
       ...data,
+      machineId: effectiveMachineId,
+      date: effectiveDate,
       id: generateId('mcst'),
-      financialYear: getFinancialYear(data.date),
+      financialYear: getFinancialYear(effectiveDate),
     };
     setState((prev) => ({ ...prev, machineryCosts: [cost, ...(prev.machineryCosts || [])] }));
     void trackWrite(upsertMachineryCostInSupabase(cost)).then((ok) => {
@@ -2100,6 +2134,52 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addToast({ type: 'success', title: 'Labour entry deleted' });
   };
 
+  // ---------------- GENERATED BILLS ----------------
+  const addGeneratedBill = (data: Omit<GeneratedBill, 'id' | 'createdAt'>): GeneratedBill => {
+    const bill: GeneratedBill = {
+      ...data,
+      id: generateId('gbill'),
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    setState((prev) => ({
+      ...prev,
+      generatedBills: [bill, ...(prev.generatedBills || [])],
+    }));
+    void trackWrite(upsertGeneratedBillInSupabase(bill));
+    addToast({
+      type: 'success',
+      title: 'Bill saved',
+      description: `${bill.billType} #${bill.billNumber}`,
+    });
+    return bill;
+  };
+
+  const updateGeneratedBill = (id: string, data: Partial<GeneratedBill>): GeneratedBill | null => {
+    const existing = (state.generatedBills || []).find((b) => b.id === id);
+    if (!existing) return null;
+    const updatedBill: GeneratedBill = { ...existing, ...data };
+    setState((prev) => ({
+      ...prev,
+      generatedBills: (prev.generatedBills || []).map((b) => (b.id === id ? updatedBill : b)),
+    }));
+    void trackWrite(upsertGeneratedBillInSupabase(updatedBill));
+    addToast({
+      type: 'success',
+      title: 'Bill updated',
+      description: `${updatedBill.billType} #${updatedBill.billNumber}`,
+    });
+    return updatedBill;
+  };
+
+  const deleteGeneratedBill = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      generatedBills: (prev.generatedBills || []).filter((b) => b.id !== id),
+    }));
+    void trackWrite(deleteGeneratedBillFromSupabase(id));
+    addToast({ type: 'success', title: 'Bill deleted' });
+  };
+
   // ---------------- STOCK ADJUSTMENT ----------------
   const addStockAdjustment = (data: Omit<StockAdjustment, 'id' | 'adjustmentNumber'>): boolean => {
     if (data.direction === 'Deduct') {
@@ -2161,6 +2241,173 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [addToast, trackWrite]
   );
 
+  const deletePaymentMode = useCallback(
+    (mode: string) => {
+      let deleted = false;
+      let blocked = false;
+      setState((prev) => {
+        const existing = prev.settings.paymentModes || ['Bank Transfer', 'Cash', 'UPI', 'Cheque', 'Aangadiyu', 'Other'];
+        if (existing.length <= 1) {
+          blocked = true;
+          return prev;
+        }
+        const updatedModes = existing.filter((m) => m !== mode);
+        if (updatedModes.length === existing.length) return prev;
+        deleted = true;
+        const updatedSettings = { ...prev.settings, paymentModes: updatedModes };
+        void trackWrite(upsertSettingsInSupabase(updatedSettings));
+        return { ...prev, settings: updatedSettings };
+      });
+      if (blocked) {
+        addToast({
+          type: 'error',
+          title: 'Cannot remove last payment mode',
+          description: 'At least one payment mode must remain.',
+        });
+      } else if (deleted) {
+        addToast({ type: 'success', title: 'Payment mode deleted', description: mode });
+      }
+    },
+    [addToast, trackWrite]
+  );
+
+  const DEFAULT_MACHINE_CATS = [
+    'Brick Press',
+    'Pan Mixer',
+    'Conveyor Belt',
+    'Loader / JCB',
+    'Generator / DG',
+    'Curing / Boiler',
+    'Electrical Panel',
+    'Other',
+  ];
+
+  const addMachineCategory = useCallback(
+    (category: string) => {
+      const trimmed = category.trim();
+      if (!trimmed) return;
+      let added = false;
+      setState((prev) => {
+        const existing = prev.settings.machineCategories?.length
+          ? prev.settings.machineCategories
+          : DEFAULT_MACHINE_CATS;
+        if (existing.some((c) => c.toLowerCase() === trimmed.toLowerCase())) {
+          return prev;
+        }
+        added = true;
+        const updatedCats = [...existing, trimmed];
+        const updatedSettings = { ...prev.settings, machineCategories: updatedCats };
+        void trackWrite(upsertSettingsInSupabase(updatedSettings));
+        return { ...prev, settings: updatedSettings };
+      });
+      if (added) {
+        addToast({ type: 'success', title: 'Machine category added', description: trimmed });
+      }
+    },
+    [addToast, trackWrite]
+  );
+
+  const deleteMachineCategory = useCallback(
+    (category: string) => {
+      let deleted = false;
+      let blocked = false;
+      setState((prev) => {
+        const existing = prev.settings.machineCategories?.length
+          ? prev.settings.machineCategories
+          : DEFAULT_MACHINE_CATS;
+        if (existing.length <= 1) {
+          blocked = true;
+          return prev;
+        }
+        const updatedCats = existing.filter((c) => c !== category);
+        if (updatedCats.length === existing.length) return prev;
+        deleted = true;
+        const updatedSettings = { ...prev.settings, machineCategories: updatedCats };
+        void trackWrite(upsertSettingsInSupabase(updatedSettings));
+        return { ...prev, settings: updatedSettings };
+      });
+      if (blocked) {
+        addToast({
+          type: 'error',
+          title: 'Cannot remove last category',
+          description: 'At least one machine category must remain.',
+        });
+      } else if (deleted) {
+        addToast({ type: 'success', title: 'Machine category deleted', description: category });
+      }
+    },
+    [addToast, trackWrite]
+  );
+
+  const DEFAULT_COST_CATS = [
+    'Maintenance',
+    'Repair',
+    'Spare Parts',
+    'Service',
+    'Electrical',
+    'Oil & Lubrication',
+    'Overhaul',
+    'Installation',
+    'Other',
+  ];
+
+  const addMachineryCostCategory = useCallback(
+    (category: string) => {
+      const trimmed = category.trim();
+      if (!trimmed) return;
+      let added = false;
+      setState((prev) => {
+        const existing = prev.settings.machineryCostCategories?.length
+          ? prev.settings.machineryCostCategories
+          : DEFAULT_COST_CATS;
+        if (existing.some((c) => c.toLowerCase() === trimmed.toLowerCase())) {
+          return prev;
+        }
+        added = true;
+        const updatedCats = [...existing, trimmed];
+        const updatedSettings = { ...prev.settings, machineryCostCategories: updatedCats };
+        void trackWrite(upsertSettingsInSupabase(updatedSettings));
+        return { ...prev, settings: updatedSettings };
+      });
+      if (added) {
+        addToast({ type: 'success', title: 'Cost category added', description: trimmed });
+      }
+    },
+    [addToast, trackWrite]
+  );
+
+  const deleteMachineryCostCategory = useCallback(
+    (category: string) => {
+      let deleted = false;
+      let blocked = false;
+      setState((prev) => {
+        const existing = prev.settings.machineryCostCategories?.length
+          ? prev.settings.machineryCostCategories
+          : DEFAULT_COST_CATS;
+        if (existing.length <= 1) {
+          blocked = true;
+          return prev;
+        }
+        const updatedCats = existing.filter((c) => c !== category);
+        if (updatedCats.length === existing.length) return prev;
+        deleted = true;
+        const updatedSettings = { ...prev.settings, machineryCostCategories: updatedCats };
+        void trackWrite(upsertSettingsInSupabase(updatedSettings));
+        return { ...prev, settings: updatedSettings };
+      });
+      if (blocked) {
+        addToast({
+          type: 'error',
+          title: 'Cannot remove last category',
+          description: 'At least one cost category must remain.',
+        });
+      } else if (deleted) {
+        addToast({ type: 'success', title: 'Cost category deleted', description: category });
+      }
+    },
+    [addToast, trackWrite]
+  );
+
   return (
     <ERPContext.Provider
       value={{
@@ -2169,6 +2416,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         lastSyncedAt,
         machinerySchemaReady,
         labourSchemaReady,
+        generatedBillsSchemaReady,
         refreshFromDatabase,
         toasts,
         addToast,
@@ -2229,9 +2477,17 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addLabourTransaction,
         updateLabourTransaction,
         deleteLabourTransaction,
+        addGeneratedBill,
+        updateGeneratedBill,
+        deleteGeneratedBill,
         addStockAdjustment,
         updateSettings,
         addPaymentMode,
+        deletePaymentMode,
+        addMachineCategory,
+        deleteMachineCategory,
+        addMachineryCostCategory,
+        deleteMachineryCostCategory,
       }}
     >
       {children}

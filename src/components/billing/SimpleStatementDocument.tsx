@@ -23,7 +23,7 @@ export interface SimpleSummaryLine {
 interface SimpleStatementDocumentProps {
   businessName: string;
   cityLine: string;
-  phone: string;
+  phone?: string;
   extraHeaderLine?: string;
   docNumberLabel: string;
   docNumber: string;
@@ -98,7 +98,6 @@ export const PrintModalPortal: React.FC<{
 export const SimpleStatementDocument: React.FC<SimpleStatementDocumentProps> = ({
   businessName,
   cityLine,
-  phone,
   extraHeaderLine,
   docNumberLabel,
   docNumber,
@@ -135,11 +134,6 @@ export const SimpleStatementDocument: React.FC<SimpleStatementDocumentProps> = (
           {cityLine && (
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-700 mt-0.5">
               {cityLine}
-            </p>
-          )}
-          {phone && (
-            <p className="text-xs font-semibold text-slate-700 mt-0.5">
-              {phone}
             </p>
           )}
           {extraHeaderLine && (

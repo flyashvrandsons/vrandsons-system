@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Settings as SettingsIcon, Save, RotateCcw, Trash2 } from 'lucide-react';
+import { Settings as SettingsIcon, Save, RotateCcw, Trash2, Download } from 'lucide-react';
 import { useERP } from '../../context/ERPContext';
-import { GstMode, VehicleType } from '../../types/erp';
+import { VehicleType } from '../../types/erp';
+import { exportToCSV, getTodayISO } from '../../utils/format';
 
 export const SettingsPage: React.FC = () => {
   const { state, updateSettings, resetDemoData, clearAllData, requestConfirm } = useERP();
@@ -30,6 +31,33 @@ export const SettingsPage: React.FC = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const headers = ['Module / Section', 'Record ID / Code', 'Date', 'Name / Party / Item', 'Amount / Quantity', 'Details'];
+              const allRows: (string | number)[][] = [
+                ...state.parties.map((p) => ['Parties', p.partyCode, p.createdAt, p.partyName, p.type, `${p.mobile || ''} ${p.city || ''}`.trim()]),
+                ...state.rawMaterials.map((m) => ['Raw Materials', m.code, '', m.name, `${m.openingStockKg} KG`, m.category]),
+                ...state.products.map((p) => ['Products', p.code, '', p.name, `${p.openingStock} ${p.unit}`, `Rate: ${p.defaultSellingRate}`]),
+                ...state.inwardTransactions.map((i) => ['Inward', i.inwardNumber, i.date, `${i.quantity} ${i.unit}`, i.finalAmount, i.remarks || '']),
+                ...state.productionTransactions.map((pr) => ['Production', pr.batchNumber, pr.date, `Bricks: ${pr.netGoodBricks}`, pr.damagedRejected, pr.remarks || '']),
+                ...state.outwardTransactions.map((o) => ['Outward', o.outwardNumber, o.date, `${o.quantity} ${o.unit}`, o.finalAmount, o.vehicleNumber || '']),
+                ...state.customerPayments.map((cp) => ['Customer Payment', cp.receiptNumber, cp.date, cp.paymentMode, cp.amount, cp.remarks || '']),
+                ...state.supplierPayments.map((sp) => ['Supplier Payment', sp.paymentNumber, sp.date, sp.paymentMode, sp.amount, sp.remarks || '']),
+                ...state.vehicles.map((v) => ['Vehicles', v.vehicleCode, '', `${v.vehicleNumber} (${v.vehicleName})`, v.type, v.owner]),
+                ...state.vehicleExpenses.map((ve) => ['Vehicle Expense', ve.category, ve.date, ve.description, ve.amount, ve.remarks || '']),
+                ...(state.machines || []).map((mc) => ['Machines', mc.machineCode, '', mc.machineName, mc.purchaseCost, mc.status]),
+                ...(state.machineryCosts || []).map((mcost) => ['Machinery Cost', mcost.category, mcost.date, mcost.description, mcost.amount, mcost.paymentMode]),
+                ...(state.labours || []).map((l) => ['Labours', l.labourCode, '', l.name, l.dailyWage, l.role]),
+                ...(state.labourTransactions || []).map((lt) => ['Labour Tx', lt.entryType, lt.date, lt.paymentMode, lt.amount, lt.remarks || '']),
+              ];
+              exportToCSV(`vr-sons-erp-full-backup-${getTodayISO()}.csv`, headers, allRows);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-200 text-slate-700 hover:text-emerald-700 text-xs font-semibold transition-colors"
+            title="Export all ERP data to CSV (Excel compatible)"
+          >
+            <Download className="w-3.5 h-3.5" /> Export All Data (CSV)
+          </button>
           <button
             type="button"
             onClick={() =>
@@ -103,57 +131,6 @@ export const SettingsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Billing & Bank */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4 shadow-xs">
-          <h2 className="text-base font-bold text-slate-900 border-b border-slate-100 pb-2">Billing, GST & Bank Details</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 pt-5">
-              <input type="checkbox" checked={form.gstEnabled} onChange={(e) => setForm({ ...form, gstEnabled: e.target.checked })} className="rounded text-blue-600" />
-              Enable GST Billing
-            </label>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Default GST %</label>
-              <input type="number" value={form.defaultTaxPercent} onChange={(e) => setForm({ ...form, defaultTaxPercent: Number(e.target.value) })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Default GST Mode</label>
-              <select value={form.gstMode} onChange={(e) => setForm({ ...form, gstMode: e.target.value as GstMode })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl">
-                <option value="CGST_SGST">CGST + SGST</option>
-                <option value="IGST">IGST</option>
-                <option value="NONE">Non-GST</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Financial Year</label>
-              <input value={form.financialYear} onChange={(e) => setForm({ ...form, financialYear: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Bank Name</label>
-              <input value={form.bankName} onChange={(e) => setForm({ ...form, bankName: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Account Number</label>
-              <input value={form.accountNumber} onChange={(e) => setForm({ ...form, accountNumber: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">IFSC Code</label>
-              <input value={form.ifscCode} onChange={(e) => setForm({ ...form, ifscCode: e.target.value.toUpperCase() })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl uppercase" />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Branch</label>
-              <input value={form.branchName} onChange={(e) => setForm({ ...form, branchName: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Payment Terms</label>
-              <input value={form.paymentTerms} onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Invoice Footer Notes</label>
-              <input value={form.invoiceNotes} onChange={(e) => setForm({ ...form, invoiceNotes: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
-            </div>
-          </div>
-        </div>
-
         {/* Numbering & Operational Defaults */}
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4 shadow-xs">
           <h2 className="text-base font-bold text-slate-900 border-b border-slate-100 pb-2">Document Numbering Prefixes & Operational Defaults</h2>
@@ -179,7 +156,11 @@ export const SettingsPage: React.FC = () => {
             ))}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Financial Year</label>
+              <input value={form.financialYear} onChange={(e) => setForm({ ...form, financialYear: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
+            </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Default Delivery Person</label>
               <input value={form.defaultDeliveryPerson} onChange={(e) => setForm({ ...form, defaultDeliveryPerson: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
@@ -212,7 +193,7 @@ export const SettingsPage: React.FC = () => {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-semibold border border-slate-200 shadow-2xs"
               >
                 {mode}
-                {!['Bank Transfer', 'Cash'].includes(mode) && (
+                {(form.paymentModes || []).length > 1 && (
                   <button
                     type="button"
                     onClick={() => {

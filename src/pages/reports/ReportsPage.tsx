@@ -111,15 +111,12 @@ export const ReportsPage: React.FC = () => {
       state.adjustments.filter((a) => a.type === 'Debit Note' && inRange(a.date)).reduce((s, a) => s + a.amount, 0)
     );
 
-    let totalReceivables = 0;
-    let totalPayables = 0;
-    for (const p of state.parties) {
-      const f = getPartyFinancialSummary(state, p.id);
-      if (f) {
-        totalReceivables += f.outstandingReceivable;
-        totalPayables += f.outstandingPayable;
-      }
-    }
+    const totalReceivables = round2(
+      state.salesInvoices.reduce((s, inv) => s + getSalesInvoiceFinancials(state, inv).pendingAmount, 0)
+    );
+    const totalPayables = round2(
+      state.purchaseBills.reduce((s, bill) => s + getPurchaseBillFinancials(state, bill).pendingAmount, 0)
+    );
     const netPartyBalance = round2(totalReceivables - totalPayables);
     const netRevenue = round2(sales - creditNotes);
     const netPurchaseCost = round2(purchases - debitNotes);

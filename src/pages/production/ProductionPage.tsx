@@ -27,8 +27,7 @@ export const ProductionPage: React.FC = () => {
     `KILN-${new Date().toISOString().slice(5, 7)}-${state.productionTransactions.length + 1}`
   );
   const [productId, setProductId] = useState(state.products[0]?.id || '');
-  const [totalManufactured, setTotalManufactured] = useState<number>(0);
-  const [perfectlyReadyBricks, setPerfectlyReadyBricks] = useState<number>(0);
+  const [patla, setPatla] = useState<number>(0);
   const [remarks, setRemarks] = useState('');
 
   useEffect(() => {
@@ -40,7 +39,7 @@ export const ProductionPage: React.FC = () => {
     }
   }, [searchParams]);
 
-  const damagedBricks = Math.max(0, (Number(totalManufactured) || 0) - (Number(perfectlyReadyBricks) || 0));
+  const totalManufactured = Math.round((Number(patla) || 0) * 100);
   const selectedProduct = state.products.find((p) => p.id === productId);
 
   const resetForm = () => {
@@ -48,8 +47,7 @@ export const ProductionPage: React.FC = () => {
     setDate(getTodayISO());
     setBatchNumber(`BATCH-${String(state.productionTransactions.length + 1).padStart(3, '0')}`);
     setProductId(state.products[0]?.id || '');
-    setTotalManufactured(0);
-    setPerfectlyReadyBricks(0);
+    setPatla(0);
     setRemarks('');
   };
 
@@ -58,22 +56,20 @@ export const ProductionPage: React.FC = () => {
     setDate(p.date);
     setBatchNumber(p.batchNumber);
     setProductId(p.productId);
-    setTotalManufactured(p.totalManufactured);
-    setPerfectlyReadyBricks(p.netGoodBricks);
+    setPatla(p.totalManufactured > 0 ? p.totalManufactured / 100 : 0);
     setRemarks(p.remarks || '');
     setModalOpen(true);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const total = Number(totalManufactured) || 0;
-    const ready = Number(perfectlyReadyBricks) || 0;
+    const total = Math.round((Number(patla) || 0) * 100);
     const payload = {
       date,
       batchNumber: batchNumber.trim(),
       productId,
       totalManufactured: total,
-      damagedRejected: total - ready,
+      damagedRejected: 0,
       remarks: remarks.trim() || undefined,
     };
     const ok = editing ? updateProduction(editing.id, payload) : createProduction(payload);
@@ -86,12 +82,12 @@ export const ProductionPage: React.FC = () => {
   const rows = useMemo(() => {
     return state.productionTransactions.map((p) => {
       const prod = state.products.find((pr) => pr.id === p.productId);
-      const efficiency = p.totalManufactured > 0 ? (p.netGoodBricks / p.totalManufactured) * 100 : 0;
+      const patlaCount = p.totalManufactured > 0 ? p.totalManufactured / 100 : 0;
       return {
         p,
         productName: prod?.name || 'Unknown',
         productUnit: prod?.unit || 'PCS',
-        efficiency,
+        patlaCount,
       };
     });
   }, [state]);
@@ -117,36 +113,34 @@ export const ProductionPage: React.FC = () => {
       render: (r) => <span className="font-semibold text-slate-900">{r.productName}</span>,
     },
     {
+      key: 'patla',
+      header: 'Patla (Batches)',
+      align: 'right',
+      sortValue: (r) => r.patlaCount,
+      render: (r) => <span className="font-bold text-slate-800">{formatNumber(r.patlaCount, 2)}</span>,
+    },
+    {
       key: 'mfg',
-      header: 'Manufactured',
+      header: 'Total Manufactured',
       align: 'right',
       sortValue: (r) => r.p.totalManufactured,
-      render: (r) => `${formatNumber(r.p.totalManufactured)} ${r.productUnit}`,
-    },
-    {
-      key: 'dmg',
-      header: 'Damaged',
-      align: 'right',
-      sortValue: (r) => r.p.damagedRejected,
-      render: (r) => <span className="text-rose-600">{formatNumber(r.p.damagedRejected)}</span>,
-    },
-    {
-      key: 'good',
-      header: 'Perfectly Ready',
-      align: 'right',
-      sortValue: (r) => r.p.netGoodBricks,
       render: (r) => (
-        <span className="font-extrabold text-emerald-700">
-          +{formatNumber(r.p.netGoodBricks)} {r.productUnit}
-        </span>
+        <div>
+          <span className="font-extrabold text-emerald-700">
+            +{formatNumber(r.p.totalManufactured)} {r.productUnit}
+          </span>
+          {r.p.damagedRejected > 0 && (
+            <p className="text-[10px] text-slate-400">
+              Net: +{formatNumber(r.p.netGoodBricks)} {r.productUnit}
+            </p>
+          )}
+        </div>
       ),
     },
     {
-      key: 'eff',
-      header: 'Quality %',
-      align: 'right',
-      sortValue: (r) => r.efficiency,
-      render: (r) => <span className="text-xs font-semibold text-slate-700">{r.efficiency.toFixed(1)}%</span>,
+      key: 'remarks',
+      header: 'Remarks',
+      render: (r) => <span className="text-xs text-slate-600">{r.p.remarks || '—'}</span>,
     },
     {
       key: 'actions',
@@ -297,37 +291,27 @@ export const ProductionPage: React.FC = () => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
         <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">Total Manufactured *</label>
+          <label className="block text-xs font-semibold text-slate-600 mb-1">Patla (Batches) *</label>
           <input
             type="number"
             required
-            min={1}
-            value={totalManufactured}
-            onChange={(e) => setTotalManufactured(Number(e.target.value))}
+            min={0.01}
+            step="any"
+            value={patla || ''}
+            onChange={(e) => setPatla(Number(e.target.value))}
+            placeholder="e.g. 25"
             className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white font-bold"
           />
         </div>
-        <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">Perfectly Ready Bricks *</label>
-          <input
-            type="number"
-            required
-            min={0}
-            max={totalManufactured || undefined}
-            value={perfectlyReadyBricks}
-            onChange={(e) => setPerfectlyReadyBricks(Number(e.target.value))}
-            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white font-bold text-emerald-700"
-          />
-        </div>
         <div className="p-2.5 rounded-xl bg-[#00254f] text-white">
-          <p className="text-[10px] uppercase text-slate-400">Damage Bricks (Auto)</p>
-          <p className="text-lg font-extrabold text-rose-400 tabular-nums">
-            {formatNumber(damagedBricks)} {selectedProduct?.unit || 'PCS'}
+          <p className="text-[10px] uppercase text-slate-300">Total Manufactured (Patla × 100)</p>
+          <p className="text-lg font-extrabold text-emerald-400 tabular-nums">
+            {formatNumber(totalManufactured)} {selectedProduct?.unit || 'PCS'}
           </p>
         </div>
-        <div>
+        <div className="sm:col-span-2">
           <label className="block text-xs font-semibold text-slate-600 mb-1">Remarks</label>
           <input
             value={remarks}
@@ -365,7 +349,7 @@ export const ProductionPage: React.FC = () => {
             Production History
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Audit log of manufactured brick batches, good bricks yield & damage records. Adds Net Good Bricks directly to inventory.
+            Log Patla (batches) and auto-calculated Total Manufactured bricks. Adds produced bricks directly to inventory.
           </p>
         </div>
         <button
@@ -396,7 +380,7 @@ export const ProductionPage: React.FC = () => {
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editing ? `Edit Production (${editing.productionNumber})` : 'Record New Production Batch'}
-        subtitle="Manual brick production counts. Adds Net Good Bricks directly to finished product inventory."
+        subtitle="Enter Patla (batches) — Total Manufactured (Patla × 100) is added directly to finished product inventory."
         maxWidth="4xl"
       >
         <div className="p-6">

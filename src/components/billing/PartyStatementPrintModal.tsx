@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { useERP } from '../../context/ERPContext';
 import { Party } from '../../types/erp';
-import { addDaysISO, formatDate, formatINR, formatNumber, getTodayISO } from '../../utils/format';
+import { addDaysISO, formatBusinessAddressLine, formatDate, formatINR, formatNumber, getTodayISO } from '../../utils/format';
 import {
   PrintModalPortal,
   SimpleDocumentRow,
@@ -242,7 +242,7 @@ export const PartyStatementPrintModal: React.FC<PartyStatementPrintModalProps> =
   if (!open || !party) return null;
 
   const { settings } = state;
-  const locationLine = [settings.city, settings.state].filter(Boolean).join(', ');
+  const locationLine = formatBusinessAddressLine(settings);
   const stmtNumber = `STMT-${party.partyCode}`;
 
   const setPreset = (preset: 'all' | 'this_month' | 'last_3_months') => {

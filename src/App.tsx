@@ -12,7 +12,6 @@ import { StockMovementsPage } from './pages/inventory/StockMovementsPage';
 import { ProductionPage } from './pages/production/ProductionPage';
 import { ProductsPage } from './pages/products/ProductsPage';
 import { PartiesPage } from './pages/parties/PartiesPage';
-import { CompaniesPage } from './pages/parties/CompaniesPage';
 import { PartyProfilePage } from './pages/parties/PartyProfilePage';
 import { PurchaseManagementPage } from './pages/purchases/PurchaseManagementPage';
 import { SalesManagementPage } from './pages/sales/SalesManagementPage';
@@ -26,6 +25,7 @@ import { VehicleExpensesPage } from './pages/vehicles/VehicleExpensesPage';
 import { VehicleLedgerPage } from './pages/vehicles/VehicleLedgerPage';
 import { MachineryCostPage } from './pages/machinery/MachineryCostPage';
 import { LabourManagementPage } from './pages/labour/LabourManagementPage';
+import { GenerateBillsPage } from './pages/billing/GenerateBillsPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
 
 const AuthGate: React.FC = () => {
@@ -74,7 +74,7 @@ const AuthGate: React.FC = () => {
             <Route path="/parties" element={<PartiesPage mode="All" />} />
             <Route path="/parties/customers" element={<PartiesPage mode="Customer" />} />
             <Route path="/parties/suppliers" element={<PartiesPage mode="Supplier" />} />
-            <Route path="/parties/companies" element={<CompaniesPage />} />
+            <Route path="/parties/companies" element={<Navigate to="/parties" replace />} />
             <Route path="/parties/:partyId" element={<PartyProfilePage />} />
 
             {/* Purchase Management */}
@@ -83,9 +83,19 @@ const AuthGate: React.FC = () => {
             <Route path="/purchases/payments" element={<PaymentsPage mode="Supplier" />} />
             <Route path="/purchases/payables" element={<PayablesPage />} />
 
-            {/* Sales & Billing */}
+            {/* Statement (Supplier & Customer) */}
+            <Route path="/statement" element={<Navigate to="/statement/customer" replace />} />
+            <Route path="/statement/supplier" element={<PayablesPage />} />
+            <Route path="/statement/customer" element={<ReceivablesPage />} />
+
+            {/* Billing (Supplier & Customer) */}
+            <Route path="/billing" element={<Navigate to="/billing/customer" replace />} />
+            <Route path="/billing/supplier" element={<PurchaseManagementPage />} />
+            <Route path="/billing/customer" element={<SalesManagementPage />} />
+
+            {/* Legacy Sales & Billing aliases */}
             <Route path="/sales" element={<SalesManagementPage />} />
-            <Route path="/sales/invoices" element={<Navigate to="/sales" replace />} />
+            <Route path="/sales/invoices" element={<Navigate to="/billing/customer" replace />} />
             <Route path="/sales/payments" element={<PaymentsPage mode="Customer" />} />
             <Route path="/sales/receivables" element={<ReceivablesPage />} />
 
@@ -107,6 +117,9 @@ const AuthGate: React.FC = () => {
 
             {/* Labour Management */}
             <Route path="/labour" element={<LabourManagementPage />} />
+
+            {/* Generate Bills */}
+            <Route path="/generate-bills" element={<GenerateBillsPage />} />
 
             {/* Settings */}
             <Route path="/reports" element={<Navigate to="/" replace />} />

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowUpDown, ArrowUp, ArrowDown, ChevronLeft, ChevronRight, Search, Calendar, X } from 'lucide-react';
+import { ArrowUpDown, ArrowUp, ArrowDown, ChevronLeft, ChevronRight, Search, Calendar, X, Download } from 'lucide-react';
+import { exportToCSV, getTodayISO } from '../../utils/format';
 
 export type DateFilterMode = 'all' | 'single' | 'range';
 
@@ -104,8 +105,38 @@ export interface Column<T> {
   header: string;
   align?: 'left' | 'right' | 'center';
   sortValue?: (row: T) => string | number;
+  exportValue?: (row: T) => string | number;
   render: (row: T) => React.ReactNode;
   className?: string;
+}
+
+function extractNodeText(node: React.ReactNode): string {
+  if (node === null || node === undefined || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) {
+    return node.map(extractNodeText).filter(Boolean).join(' ');
+  }
+  if (React.isValidElement(node)) {
+    const props = node.props as { status?: unknown; children?: React.ReactNode } | null;
+    if (props && typeof props.status === 'string') {
+      return props.status;
+    }
+    const childText = extractNodeText(props?.children);
+    const tag = typeof node.type === 'string' ? node.type : '';
+    if (tag === 'p' || tag === 'div' || tag === 'li' || tag === 'br') {
+      return childText ? `${childText} | ` : '';
+    }
+    return childText;
+  }
+  return '';
+}
+
+function cleanExtractedText(raw: string): string {
+  return raw
+    .replace(/(\s*\|\s*)+/g, ' | ')
+    .replace(/^\s*\|\s*|\s*\|\s*$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 interface DataTableProps<T> {
@@ -120,6 +151,7 @@ interface DataTableProps<T> {
   defaultPageSize?: number;
   emptyMessage?: string;
   actions?: React.ReactNode;
+  exportFilename?: string;
 }
 
 export function DataTable<T>({
@@ -134,6 +166,7 @@ export function DataTable<T>({
   defaultPageSize = 10,
   emptyMessage = 'No matching records found.',
   actions,
+  exportFilename,
 }: DataTableProps<T>) {
   const [search, setSearch] = useState('');
   const [dateFilter, setDateFilter] = useState<DateFilterValue>(EMPTY_DATE_FILTER);
@@ -188,6 +221,28 @@ export function DataTable<T>({
     setPage(1);
   };
 
+  const handleExportCSV = () => {
+    const exportCols = columns.filter(
+      (c) => c.key !== 'actions' && c.key !== 'action' && !/^actions?$/i.test(c.header.trim())
+    );
+    const headers = exportCols.map((c) => c.header);
+    const rows = sorted.map((row) =>
+      exportCols.map((col) => {
+        if (col.exportValue) return col.exportValue(row);
+        const text = cleanExtractedText(extractNodeText(col.render(row)));
+        if (text) return text;
+        return col.sortValue ? col.sortValue(row) : '';
+      })
+    );
+    const slug =
+      exportFilename ||
+      (typeof window !== 'undefined'
+        ? window.location.pathname.replace(/^\/+|\/+$/g, '').replace(/\//g, '-') || 'dashboard'
+        : 'export');
+    const finalName = slug.endsWith('.csv') ? slug : `${slug}-${getTodayISO()}.csv`;
+    exportToCSV(finalName, headers, rows);
+  };
+
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
       {/* Toolbar */}
@@ -219,7 +274,18 @@ export function DataTable<T>({
           )}
           {filters}
         </div>
-        {actions && <div className="flex items-center gap-2">{actions}</div>}
+        <div className="flex items-center gap-2">
+          {actions}
+          <button
+            type="button"
+            onClick={handleExportCSV}
+            disabled={sorted.length === 0}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 hover:border-emerald-200 text-xs font-semibold transition-colors disabled:opacity-40 disabled:pointer-events-none shrink-0"
+            title="Export filtered records to CSV (Excel compatible)"
+          >
+            <Download className="w-3.5 h-3.5" /> Export CSV
+          </button>
+        </div>
       </div>
 
       {/* Table */}

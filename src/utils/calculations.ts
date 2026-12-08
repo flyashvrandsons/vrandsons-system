@@ -110,6 +110,7 @@ export interface InvoiceFinancials {
   invoice: SalesInvoice;
   allocatedReceived: number;
   creditNotesAmount: number;
+  explicitSettledAmount: number;
   settledAmount: number;
   pendingAmount: number;
   status: PaymentStatus;
@@ -117,36 +118,85 @@ export interface InvoiceFinancials {
 }
 
 export function getSalesInvoiceFinancials(state: ERPState, invoice: SalesInvoice): InvoiceFinancials {
-  const allocatedReceived = round2(
-    state.customerPayments.reduce((sum, p) => {
-      const alloc = p.allocations.find((a) => a.invoiceId === invoice.id);
-      return sum + (alloc ? alloc.amount : 0);
-    }, 0)
-  );
+  const partyInvoices = state.salesInvoices
+    .filter((i) => i.partyId === invoice.partyId)
+    .sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        a.invoiceNumber.localeCompare(b.invoiceNumber) ||
+        a.id.localeCompare(b.id)
+    );
+  const validInvIds = new Set(partyInvoices.map((i) => i.id));
 
-  const creditNotesAmount = round2(
-    state.adjustments
-      .filter((a) => a.type === 'Credit Note' && a.referenceType === 'Sales Invoice' && a.referenceId === invoice.id)
-      .reduce((sum, a) => sum + a.amount, 0)
-  );
+  const partyPayments = state.customerPayments.filter((p) => p.partyId === invoice.partyId);
+  const totalPaymentsReceived = round2(partyPayments.reduce((s, p) => s + (p.amount || 0), 0));
 
-  const settledAmount = round2(allocatedReceived + creditNotesAmount);
-  const pendingAmount = Math.max(0, round2(invoice.finalAmount - settledAmount));
+  const explicitByInv = new Map<string, number>();
+  for (const p of partyPayments) {
+    for (const a of p.allocations || []) {
+      if (validInvIds.has(a.invoiceId)) {
+        explicitByInv.set(a.invoiceId, round2((explicitByInv.get(a.invoiceId) || 0) + (a.amount || 0)));
+      }
+    }
+  }
+
+  const explicitCrByInv = new Map<string, number>();
+  let totalCreditNotes = 0;
+  for (const adj of state.adjustments) {
+    if (adj.partyId !== invoice.partyId || adj.type !== 'Credit Note') continue;
+    totalCreditNotes = round2(totalCreditNotes + (adj.amount || 0));
+    if (adj.referenceType === 'Sales Invoice' && adj.referenceId && validInvIds.has(adj.referenceId)) {
+      explicitCrByInv.set(
+        adj.referenceId,
+        round2((explicitCrByInv.get(adj.referenceId) || 0) + (adj.amount || 0))
+      );
+    }
+  }
+
+  // Direct total settlement pool for this party (never trapped on individual entries)
+  let remainingPool = Math.max(0, round2(totalPaymentsReceived + totalCreditNotes));
   const today = getTodayISO();
-  const isOverdue = pendingAmount > 0.01 && Boolean(invoice.dueDate) && invoice.dueDate < today;
 
-  let status: PaymentStatus = 'Unpaid';
-  if (pendingAmount <= 0.01) status = 'Paid';
-  else if (isOverdue) status = 'Overdue';
-  else if (settledAmount > 0.01) status = 'Partial';
+  for (const inv of partyInvoices) {
+    const invTotal = Math.max(0, round2(inv.finalAmount));
+    const settledAmount = round2(Math.min(invTotal, remainingPool));
+    remainingPool = round2(Math.max(0, remainingPool - settledAmount));
 
+    if (inv.id === invoice.id) {
+      const explicitPaid = round2(explicitByInv.get(inv.id) || 0);
+      const creditNotesAmount = round2(explicitCrByInv.get(inv.id) || 0);
+      const explicitSettledAmount = round2(explicitPaid + creditNotesAmount);
+      const pendingAmount = Math.max(0, round2(invTotal - settledAmount));
+      const isOverdue = pendingAmount > 0.01 && Boolean(inv.dueDate) && inv.dueDate < today;
+
+      let status: PaymentStatus = 'Unpaid';
+      if (pendingAmount <= 0.01) status = 'Paid';
+      else if (isOverdue) status = 'Overdue';
+      else if (settledAmount > 0.01) status = 'Partial';
+
+      return {
+        invoice,
+        allocatedReceived: settledAmount,
+        creditNotesAmount,
+        explicitSettledAmount,
+        settledAmount,
+        pendingAmount,
+        status,
+        isOverdue,
+      };
+    }
+  }
+
+  // Fallback if invoice wasn't in state.salesInvoices
+  const isOverdue = invoice.finalAmount > 0.01 && Boolean(invoice.dueDate) && invoice.dueDate < today;
   return {
     invoice,
-    allocatedReceived,
-    creditNotesAmount,
-    settledAmount,
-    pendingAmount,
-    status,
+    allocatedReceived: 0,
+    creditNotesAmount: 0,
+    explicitSettledAmount: 0,
+    settledAmount: 0,
+    pendingAmount: Math.max(0, round2(invoice.finalAmount)),
+    status: invoice.finalAmount <= 0.01 ? 'Paid' : isOverdue ? 'Overdue' : 'Unpaid',
     isOverdue,
   };
 }
@@ -155,6 +205,7 @@ export interface PurchaseBillFinancials {
   bill: PurchaseBill;
   allocatedPaid: number;
   debitNotesAmount: number;
+  explicitSettledAmount: number;
   settledAmount: number;
   pendingAmount: number;
   status: PaymentStatus;
@@ -162,36 +213,87 @@ export interface PurchaseBillFinancials {
 }
 
 export function getPurchaseBillFinancials(state: ERPState, bill: PurchaseBill): PurchaseBillFinancials {
-  const allocatedPaid = round2(
-    state.supplierPayments.reduce((sum, p) => {
-      const alloc = p.allocations.find((a) => a.purchaseBillId === bill.id);
-      return sum + (alloc ? alloc.amount : 0);
-    }, 0)
-  );
+  const partyBills = state.purchaseBills
+    .filter((b) => b.partyId === bill.partyId)
+    .sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        a.purchaseNumber.localeCompare(b.purchaseNumber) ||
+        a.id.localeCompare(b.id)
+    );
+  const validBillIds = new Set(partyBills.map((b) => b.id));
 
-  const debitNotesAmount = round2(
-    state.adjustments
-      .filter((a) => a.type === 'Debit Note' && a.referenceType === 'Purchase Bill' && a.referenceId === bill.id)
-      .reduce((sum, a) => sum + a.amount, 0)
-  );
+  const partyPayments = state.supplierPayments.filter((p) => p.partyId === bill.partyId);
+  const totalPaymentsMade = round2(partyPayments.reduce((s, p) => s + (p.amount || 0), 0));
 
-  const settledAmount = round2(allocatedPaid + debitNotesAmount);
-  const pendingAmount = Math.max(0, round2(bill.finalAmount - settledAmount));
+  const explicitByBill = new Map<string, number>();
+  for (const p of partyPayments) {
+    for (const a of p.allocations || []) {
+      if (validBillIds.has(a.purchaseBillId)) {
+        explicitByBill.set(
+          a.purchaseBillId,
+          round2((explicitByBill.get(a.purchaseBillId) || 0) + (a.amount || 0))
+        );
+      }
+    }
+  }
+
+  const explicitDrByBill = new Map<string, number>();
+  let totalDebitNotes = 0;
+  for (const adj of state.adjustments) {
+    if (adj.partyId !== bill.partyId || adj.type !== 'Debit Note') continue;
+    totalDebitNotes = round2(totalDebitNotes + (adj.amount || 0));
+    if (adj.referenceType === 'Purchase Bill' && adj.referenceId && validBillIds.has(adj.referenceId)) {
+      explicitDrByBill.set(
+        adj.referenceId,
+        round2((explicitDrByBill.get(adj.referenceId) || 0) + (adj.amount || 0))
+      );
+    }
+  }
+
+  // Direct total settlement pool for this supplier (never trapped on individual entries)
+  let remainingPool = Math.max(0, round2(totalPaymentsMade + totalDebitNotes));
   const today = getTodayISO();
-  const isOverdue = pendingAmount > 0.01 && Boolean(bill.dueDate) && bill.dueDate < today;
 
-  let status: PaymentStatus = 'Unpaid';
-  if (pendingAmount <= 0.01) status = 'Paid';
-  else if (isOverdue) status = 'Overdue';
-  else if (settledAmount > 0.01) status = 'Partial';
+  for (const b of partyBills) {
+    const billTotal = Math.max(0, round2(b.finalAmount));
+    const settledAmount = round2(Math.min(billTotal, remainingPool));
+    remainingPool = round2(Math.max(0, remainingPool - settledAmount));
 
+    if (b.id === bill.id) {
+      const explicitPaid = round2(explicitByBill.get(b.id) || 0);
+      const debitNotesAmount = round2(explicitDrByBill.get(b.id) || 0);
+      const explicitSettledAmount = round2(explicitPaid + debitNotesAmount);
+      const pendingAmount = Math.max(0, round2(billTotal - settledAmount));
+      const isOverdue = pendingAmount > 0.01 && Boolean(b.dueDate) && b.dueDate < today;
+
+      let status: PaymentStatus = 'Unpaid';
+      if (pendingAmount <= 0.01) status = 'Paid';
+      else if (isOverdue) status = 'Overdue';
+      else if (settledAmount > 0.01) status = 'Partial';
+
+      return {
+        bill,
+        allocatedPaid: settledAmount,
+        debitNotesAmount,
+        explicitSettledAmount,
+        settledAmount,
+        pendingAmount,
+        status,
+        isOverdue,
+      };
+    }
+  }
+
+  const isOverdue = bill.finalAmount > 0.01 && Boolean(bill.dueDate) && bill.dueDate < today;
   return {
     bill,
-    allocatedPaid,
-    debitNotesAmount,
-    settledAmount,
-    pendingAmount,
-    status,
+    allocatedPaid: 0,
+    debitNotesAmount: 0,
+    explicitSettledAmount: 0,
+    settledAmount: 0,
+    pendingAmount: Math.max(0, round2(bill.finalAmount)),
+    status: bill.finalAmount <= 0.01 ? 'Paid' : isOverdue ? 'Overdue' : 'Unpaid',
     isOverdue,
   };
 }
@@ -657,17 +759,12 @@ export function getDashboardMetrics(state: ERPState): DashboardMetrics {
   const paymentsReceived = round2(state.customerPayments.reduce((s, p) => s + p.amount, 0));
   const paymentsMade = round2(state.supplierPayments.reduce((s, p) => s + p.amount, 0));
 
-  let outstandingReceivables = 0;
-  let outstandingPayables = 0;
-  for (const party of state.parties) {
-    const summary = getPartyFinancialSummary(state, party.id);
-    if (summary) {
-      outstandingReceivables += summary.outstandingReceivable;
-      outstandingPayables += summary.outstandingPayable;
-    }
-  }
-  outstandingReceivables = round2(outstandingReceivables);
-  outstandingPayables = round2(outstandingPayables);
+  const outstandingReceivables = round2(
+    state.salesInvoices.reduce((s, inv) => s + getSalesInvoiceFinancials(state, inv).pendingAmount, 0)
+  );
+  const outstandingPayables = round2(
+    state.purchaseBills.reduce((s, bill) => s + getPurchaseBillFinancials(state, bill).pendingAmount, 0)
+  );
   const netOutstandingPosition = round2(outstandingReceivables - outstandingPayables);
   const totalVehicleExpenses = round2(state.vehicleExpenses.reduce((s, e) => s + e.amount, 0));
   const totalMachinePurchaseCost = round2(

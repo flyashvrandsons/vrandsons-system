@@ -23,10 +23,35 @@ import {
   Labour,
   LabourEntryType,
   LabourTransaction,
+  GeneratedBill,
+  GeneratedBillType,
+  GeneratedBillGstType,
+  GeneratedBillItem,
   PaymentMode,
   StockAdjustment,
   BusinessSettings,
 } from '../types/erp';
+
+const GENERATED_BILLS_FALLBACK_KEY = 'vr_erp_generated_bills_v1';
+
+function readLocalGeneratedBills(): GeneratedBill[] {
+  try {
+    const raw = localStorage.getItem(GENERATED_BILLS_FALLBACK_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as GeneratedBill[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalGeneratedBills(bills: GeneratedBill[]) {
+  try {
+    localStorage.setItem(GENERATED_BILLS_FALLBACK_KEY, JSON.stringify(bills));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 type ErrorReporter = (operation: string, message: string) => void;
 let errorReporter: ErrorReporter | null = null;
@@ -51,6 +76,7 @@ export interface RemoteLoadResult {
   hasRemoteBusinessData: boolean;
   machineryTablesMissing?: boolean;
   labourTablesMissing?: boolean;
+  generatedBillsTableMissing?: boolean;
 }
 
 function isMissingTableError(error: unknown): boolean {
@@ -116,6 +142,7 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
       machineryCostsRes,
       laboursRes,
       labourTxRes,
+      generatedBillsRes,
     ] = await Promise.all([
       supabase.from('companies').select('*'),
       supabase.from('parties').select('*'),
@@ -138,6 +165,7 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
       supabase.from('machinery_costs').select('*'),
       supabase.from('labours').select('*'),
       supabase.from('labour_transactions').select('*'),
+      supabase.from('generated_bills').select('*'),
     ]);
 
     const machineryTablesMissing = Boolean(
@@ -158,6 +186,12 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
       (!isMissingTableError(laboursRes.error) ? laboursRes.error : null) ||
       (!isMissingTableError(labourTxRes.error) ? labourTxRes.error : null);
 
+    const generatedBillsTableMissing = Boolean(
+      generatedBillsRes.error && isMissingTableError(generatedBillsRes.error)
+    );
+    const generatedBillsHardErr =
+      !isMissingTableError(generatedBillsRes.error) ? generatedBillsRes.error : null;
+
     const firstErr =
       companiesRes.error ||
       partiesRes.error ||
@@ -177,7 +211,8 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
       stockAdjustmentsRes.error ||
       settingsRes.error ||
       machineryHardErr ||
-      labourHardErr;
+      labourHardErr ||
+      generatedBillsHardErr;
 
     if (firstErr) {
       reportError('Load database state', firstErr);
@@ -562,14 +597,14 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
             category: m.category || 'Production Machine',
             serialNumber: m.serial_number || '',
             manufacturer: m.manufacturer || '',
-            purchaseDate: m.purchase_date,
+            purchaseDate: m.purchase_date || '',
             purchaseCost: Number(m.purchase_cost || 0),
             installationCost: Number(m.installation_cost || 0),
             status: (m.status || 'Active') as Machine['status'],
             remarks: m.remarks || '',
-            createdAt: m.created_at?.slice(0, 10) || m.purchase_date,
+            createdAt: m.created_at?.slice(0, 10) || m.purchase_date || '',
           }))
-          .sort((a, b) => b.purchaseDate.localeCompare(a.purchaseDate));
+          .sort((a, b) => (b.purchaseDate || '').localeCompare(a.purchaseDate || ''));
 
     const machineryCosts: MachineryCost[] = machineryTablesMissing
       ? []
@@ -623,20 +658,72 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
           }))
           .sort((a, b) => b.date.localeCompare(a.date));
 
+    const generatedBills: GeneratedBill[] = generatedBillsTableMissing
+      ? readLocalGeneratedBills()
+      : (generatedBillsRes.data || [])
+          .map((gb: any) => ({
+            id: gb.id,
+            billNumber: String(gb.bill_number || ''),
+            billType: (gb.bill_type === 'RETAIL INVOICE' || gb.bill_type === 'OTHER INVOICE'
+              ? gb.bill_type
+              : 'TAX INVOICE') as GeneratedBillType,
+            date: gb.date,
+            buyerName: gb.buyer_name || '',
+            billName: gb.bill_name || '',
+            address: gb.address || '',
+            gstNumber: gb.gst_number || '',
+            contactNo: gb.contact_no || '',
+            deliveryAddress: gb.delivery_address || '',
+            gstType: (gb.gst_type === 'OUT-STATE' || gb.gst_type === 'NONE'
+              ? gb.gst_type
+              : 'IN-STATE') as GeneratedBillGstType,
+            items: Array.isArray(gb.items) ? (gb.items as GeneratedBillItem[]) : [],
+            totalQuantity: Number(gb.total_quantity || 0),
+            subtotal: Number(gb.subtotal || 0),
+            cgstPercent: Number(gb.cgst_percent || 0),
+            cgstAmount: Number(gb.cgst_amount || 0),
+            sgstPercent: Number(gb.sgst_percent || 0),
+            sgstAmount: Number(gb.sgst_amount || 0),
+            igstPercent: Number(gb.igst_percent || 0),
+            igstAmount: Number(gb.igst_amount || 0),
+            roundOff: Number(gb.round_off || 0),
+            grandTotal: Number(gb.grand_total || 0),
+            bankBranch: gb.bank_branch || '',
+            chequeNo: gb.cheque_no || '',
+            chequeDate: gb.cheque_date || '',
+            createdAt: gb.created_at?.slice(0, 10) || gb.date,
+          }))
+          .sort((a, b) => b.date.localeCompare(a.date));
+
     let settingsPatch: Partial<BusinessSettings> | undefined;
     if (settingsRes.data && settingsRes.data[0]) {
       const s = settingsRes.data[0];
+      let extSettings: Partial<BusinessSettings> = {};
+      if (s.extra_settings && typeof s.extra_settings === 'object') {
+        extSettings = s.extra_settings as Partial<BusinessSettings>;
+      } else {
+        try {
+          const cachedExt = localStorage.getItem('vr_erp_settings_ext_v1');
+          if (cachedExt) extSettings = JSON.parse(cachedExt) as Partial<BusinessSettings>;
+        } catch {
+          // ignore
+        }
+      }
       settingsPatch = {
+        ...extSettings,
         businessName:
-          !s.company_name || s.company_name === 'Ankur Brick Works'
+          s.company_name === undefined || s.company_name === null || s.company_name === 'Ankur Brick Works'
             ? 'Flyash Bricks'
             : s.company_name,
-        financialYear: s.financial_year || 'FY 2026-27',
-        invoicePrefix: s.invoice_prefix || 'INV',
-        purchasePrefix: s.purchase_prefix || 'BILL',
-        partyPrefix: s.party_prefix || 'PRT',
+        financialYear: s.financial_year ?? extSettings.financialYear ?? 'FY 2026-27',
+        invoicePrefix: s.invoice_prefix ?? extSettings.invoicePrefix ?? 'INV',
+        purchasePrefix: s.purchase_prefix ?? extSettings.purchasePrefix ?? 'BILL',
+        partyPrefix: s.party_prefix ?? extSettings.partyPrefix ?? 'PRT',
         gstin: s.gstin ?? '',
-        factoryAddress: s.address || 'Plot 42, GIDC Dahej, Bharuch, Gujarat - 392130',
+        factoryAddress:
+          s.address !== undefined && s.address !== null
+            ? s.address
+            : extSettings.factoryAddress ?? 'Plot 42, GIDC Dahej, Bharuch, Gujarat - 392130',
         phone: s.phone ?? '',
         email: s.email ?? '',
         bankName: s.bank_name ?? '',
@@ -644,6 +731,34 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
         ifscCode: s.bank_ifsc ?? '',
         ...(Array.isArray(s.product_units) ? { productUnits: s.product_units } : {}),
         ...(Array.isArray(s.payment_modes) ? { paymentModes: s.payment_modes } : {}),
+        ...(Array.isArray(s.machine_categories)
+          ? { machineCategories: s.machine_categories }
+          : (() => {
+              try {
+                const cached = localStorage.getItem('vr_erp_machine_categories_v1');
+                if (cached) {
+                  const parsed = JSON.parse(cached);
+                  if (Array.isArray(parsed) && parsed.length > 0) return { machineCategories: parsed };
+                }
+              } catch {
+                // ignore
+              }
+              return {};
+            })()),
+        ...(Array.isArray(s.machinery_cost_categories)
+          ? { machineryCostCategories: s.machinery_cost_categories }
+          : (() => {
+              try {
+                const cached = localStorage.getItem('vr_erp_machinery_cost_categories_v1');
+                if (cached) {
+                  const parsed = JSON.parse(cached);
+                  if (Array.isArray(parsed) && parsed.length > 0) return { machineryCostCategories: parsed };
+                }
+              } catch {
+                // ignore
+              }
+              return {};
+            })()),
       };
     }
 
@@ -667,6 +782,7 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
         machineryCosts.length +
         labours.length +
         labourTransactions.length +
+        generatedBills.length +
         stockAdjustments.length >
       0;
 
@@ -674,6 +790,7 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
       hasRemoteBusinessData,
       machineryTablesMissing,
       labourTablesMissing,
+      generatedBillsTableMissing,
       partial: {
         companies,
         parties,
@@ -694,6 +811,7 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
         machineryCosts,
         labours,
         labourTransactions,
+        generatedBills,
         stockAdjustments,
         ...(settingsPatch ? { settings: settingsPatch as BusinessSettings } : {}),
       },
@@ -1158,19 +1276,28 @@ export function upsertMachineInSupabase(machine: Machine): Promise<boolean> {
   if (!isSupabaseConfigured) return Promise.resolve(false);
   return queueDbWrite(async () => {
     try {
-      const { error } = await supabase.from('machines').upsert({
+      const payload = {
         id: machine.id,
         machine_code: machine.machineCode,
         machine_name: machine.machineName,
         category: machine.category || 'Production Machine',
         serial_number: machine.serialNumber || '',
         manufacturer: machine.manufacturer || '',
-        purchase_date: machine.purchaseDate,
+        purchase_date: machine.purchaseDate || null,
         purchase_cost: Number(machine.purchaseCost || 0),
         installation_cost: Number(machine.installationCost || 0),
         status: machine.status || 'Active',
         remarks: machine.remarks || '',
-      });
+      };
+      let { error } = await supabase.from('machines').upsert(payload);
+      // Graceful fallback if live DB still has NOT NULL constraint on purchase_date
+      if (error && !machine.purchaseDate && (error.code === '23502' || String(error.message || '').toLowerCase().includes('purchase_date'))) {
+        const retry = await supabase.from('machines').upsert({
+          ...payload,
+          purchase_date: new Date().toISOString().slice(0, 10),
+        });
+        error = retry.error;
+      }
       if (error) {
         reportError('Save machine', error);
         return false;
@@ -1265,6 +1392,85 @@ export function upsertLabourTransactionInSupabase(lt: LabourTransaction): Promis
   });
 }
 
+export function upsertGeneratedBillInSupabase(bill: GeneratedBill): Promise<boolean> {
+  const existingLocal = readLocalGeneratedBills().filter((b) => b.id !== bill.id);
+  writeLocalGeneratedBills([bill, ...existingLocal]);
+  if (!isSupabaseConfigured) return Promise.resolve(true);
+  return queueDbWrite(async () => {
+    try {
+      const basePayload = {
+        id: bill.id,
+        bill_number: bill.billNumber,
+        bill_type: bill.billType,
+        date: bill.date,
+        buyer_name: bill.buyerName || '',
+        bill_name: bill.billName || '',
+        address: bill.address || '',
+        gst_number: bill.gstNumber || '',
+        contact_no: bill.contactNo || '',
+        delivery_address: bill.deliveryAddress || '',
+        gst_type: bill.gstType || 'IN-STATE',
+        items: bill.items || [],
+        total_quantity: Number(bill.totalQuantity || 0),
+        subtotal: Number(bill.subtotal || 0),
+        cgst_percent: Number(bill.cgstPercent || 0),
+        cgst_amount: Number(bill.cgstAmount || 0),
+        sgst_percent: Number(bill.sgstPercent || 0),
+        sgst_amount: Number(bill.sgstAmount || 0),
+        igst_percent: Number(bill.igstPercent || 0),
+        igst_amount: Number(bill.igstAmount || 0),
+        grand_total: Number(bill.grandTotal || 0),
+        bank_branch: bill.bankBranch || '',
+        cheque_no: bill.chequeNo || '',
+        cheque_date: bill.chequeDate || '',
+      };
+      let { error } = await supabase.from('generated_bills').upsert({
+        ...basePayload,
+        round_off: Number(bill.roundOff || 0),
+      });
+      if (
+        error &&
+        (error.code === '42703' ||
+          error.code === 'PGRST204' ||
+          String(error.message || '').includes('round_off'))
+      ) {
+        const retry = await supabase.from('generated_bills').upsert(basePayload);
+        error = retry.error;
+      }
+      if (error) {
+        if (isMissingTableError(error)) {
+          return true; // persisted in localStorage fallback until SQL migration runs
+        }
+        reportError('Save generated bill', error);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      reportError('Save generated bill', e);
+      return false;
+    }
+  });
+}
+
+export function deleteGeneratedBillFromSupabase(id: string): Promise<boolean> {
+  writeLocalGeneratedBills(readLocalGeneratedBills().filter((b) => b.id !== id));
+  if (!isSupabaseConfigured) return Promise.resolve(true);
+  return queueDbWrite(async () => {
+    try {
+      const { error } = await supabase.from('generated_bills').delete().eq('id', id);
+      if (error) {
+        if (isMissingTableError(error)) return true;
+        reportError('Delete generated bill', error);
+        return false;
+      }
+      return true;
+    } catch (err) {
+      reportError('Delete generated bill', err);
+      return false;
+    }
+  });
+}
+
 export function upsertAdjustmentInSupabase(adj: AdjustmentNote): Promise<boolean> {
   if (!isSupabaseConfigured) return Promise.resolve(false);
   return queueDbWrite(async () => {
@@ -1328,7 +1534,34 @@ export function upsertSettingsInSupabase(settings: BusinessSettings): Promise<bo
   if (!isSupabaseConfigured) return Promise.resolve(false);
   return queueDbWrite(async () => {
     try {
-      const { error } = await supabase.from('business_settings').upsert({
+      const extraSettingsPayload: Partial<BusinessSettings> = {
+        city: settings.city,
+        state: settings.state,
+        pinCode: settings.pinCode,
+        inwardPrefix: settings.inwardPrefix,
+        outwardPrefix: settings.outwardPrefix,
+        productionPrefix: settings.productionPrefix,
+        receiptPrefix: settings.receiptPrefix,
+        paymentPrefix: settings.paymentPrefix,
+        adjustmentPrefix: settings.adjustmentPrefix,
+        defaultDeliveryPerson: settings.defaultDeliveryPerson,
+        defaultFactoryAddress: settings.defaultFactoryAddress,
+        defaultVehicleType: settings.defaultVehicleType,
+        defaultPaymentTermsDays: settings.defaultPaymentTermsDays,
+        materialUnits: settings.materialUnits,
+        materialCategories: settings.materialCategories,
+        productCategories: settings.productCategories,
+        defaultMinRawStockKg: settings.defaultMinRawStockKg,
+        defaultMinProductStock: settings.defaultMinProductStock,
+        gstEnabled: settings.gstEnabled,
+        defaultTaxPercent: settings.defaultTaxPercent,
+        gstMode: settings.gstMode,
+        paymentTerms: settings.paymentTerms,
+        invoiceNotes: settings.invoiceNotes,
+        branchName: settings.branchName,
+        accountName: settings.accountName,
+      };
+      const baseSettingsPayload = {
         id: 'settings_default',
         company_name: settings.businessName,
         financial_year: settings.financialYear,
@@ -1337,7 +1570,7 @@ export function upsertSettingsInSupabase(settings: BusinessSettings): Promise<bo
         party_prefix: settings.partyPrefix || 'PRT',
         gstin: settings.gstin || '',
         pan: settings.gstin ? settings.gstin.slice(2, 12) : '',
-        address: settings.factoryAddress || '',
+        address: settings.factoryAddress ?? '',
         phone: settings.phone || '',
         email: settings.email || '',
         bank_name: settings.bankName || '',
@@ -1346,7 +1579,44 @@ export function upsertSettingsInSupabase(settings: BusinessSettings): Promise<bo
         product_units: settings.productUnits || ['PCS', 'Bricks', 'TON', 'NOS', 'KG'],
         payment_modes: settings.paymentModes || ['Bank Transfer', 'Cash', 'UPI', 'Cheque', 'Aangadiyu', 'Other'],
         updated_at: new Date().toISOString(),
+      };
+      try {
+        localStorage.setItem('vr_erp_settings_ext_v1', JSON.stringify(extraSettingsPayload));
+      } catch {
+        // ignore
+      }
+      if (settings.machineCategories) {
+        try {
+          localStorage.setItem('vr_erp_machine_categories_v1', JSON.stringify(settings.machineCategories));
+        } catch {
+          // ignore
+        }
+      }
+      if (settings.machineryCostCategories) {
+        try {
+          localStorage.setItem('vr_erp_machinery_cost_categories_v1', JSON.stringify(settings.machineryCostCategories));
+        } catch {
+          // ignore
+        }
+      }
+      let { error } = await supabase.from('business_settings').upsert({
+        ...baseSettingsPayload,
+        extra_settings: extraSettingsPayload,
+        ...(settings.machineCategories ? { machine_categories: settings.machineCategories } : {}),
+        ...(settings.machineryCostCategories ? { machinery_cost_categories: settings.machineryCostCategories } : {}),
       });
+      // Fallback if live DB doesn't have extra_settings / machine_categories / machinery_cost_categories columns yet
+      if (
+        error &&
+        (error.code === '42703' ||
+          error.code === 'PGRST204' ||
+          String(error.message || '').includes('extra_settings') ||
+          String(error.message || '').includes('machine_categories') ||
+          String(error.message || '').includes('machinery_cost_categories'))
+      ) {
+        const retry = await supabase.from('business_settings').upsert(baseSettingsPayload);
+        error = retry.error;
+      }
       if (error) {
         reportError('Save settings', error);
         return false;
@@ -1447,6 +1717,9 @@ export async function syncAllLocalStateToSupabase(localState: ERPState): Promise
   }
   for (const lt of localState.labourTransactions || []) {
     await upsertLabourTransactionInSupabase(lt);
+  }
+  for (const gb of localState.generatedBills || []) {
+    await upsertGeneratedBillInSupabase(gb);
   }
   for (const sa of localState.stockAdjustments) {
     const itemName =

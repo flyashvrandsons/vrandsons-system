@@ -11,10 +11,14 @@ import {
   FileText,
   CalendarDays,
   X,
+  Pencil,
+  Download,
 } from 'lucide-react';
 import { useERP } from '../../context/ERPContext';
-import { getAllVehicleTrips, getVehicleStats } from '../../utils/calculations';
-import { formatDate, formatINR, formatNumber, formatWeight, getTodayISO } from '../../utils/format';
+import { InwardTransaction, OutwardTransaction } from '../../types/erp';
+import { getAllVehicleTrips, getVehicleStats, VehicleTripRecord } from '../../utils/calculations';
+import { VehicleTripEditModal } from '../../components/vehicles/VehicleTripEditModal';
+import { exportToCSV, formatDate, formatINR, formatNumber, formatWeight, getTodayISO } from '../../utils/format';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import {
   DateFilterControl,
@@ -32,6 +36,33 @@ export const VehicleLedgerPage: React.FC = () => {
   // Date Filtering & View Mode State
   const [dateFilter, setDateFilter] = useState<DateFilterValue>(EMPTY_DATE_FILTER);
   const [viewMode, setViewMode] = useState<'grouped' | 'list'>('grouped');
+
+  // Edit Inward / Outward Trip Modal State
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editingInward, setEditingInward] = useState<InwardTransaction | null>(null);
+  const [editingOutward, setEditingOutward] = useState<OutwardTransaction | null>(null);
+
+  const handleEditTrip = (t: VehicleTripRecord) => {
+    if (t.tripType === 'Inward') {
+      const inw = state.inwardTransactions.find(
+        (i) => i.id === t.sourceId || i.inwardNumber === t.referenceNumber
+      );
+      if (inw) {
+        setEditingInward(inw);
+        setEditingOutward(null);
+        setEditModalOpen(true);
+      }
+    } else {
+      const out = state.outwardTransactions.find(
+        (o) => o.id === t.sourceId || o.outwardNumber === t.referenceNumber
+      );
+      if (out) {
+        setEditingOutward(out);
+        setEditingInward(null);
+        setEditModalOpen(true);
+      }
+    }
+  };
 
   const stats = selectedId ? getVehicleStats(state, selectedId) : null;
 
@@ -243,29 +274,88 @@ export const VehicleLedgerPage: React.FC = () => {
               )}
             </div>
 
-            {/* View Mode Toggle: Date-Wise Grouped vs List View */}
-            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+            {/* View Mode Toggle + Export */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('grouped')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
+                    viewMode === 'grouped'
+                      ? 'bg-white text-blue-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5" /> Date Wise View
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('list')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
+                    viewMode === 'list'
+                      ? 'bg-white text-blue-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <ListFilter className="w-3.5 h-3.5" /> List View
+                </button>
+              </div>
               <button
                 type="button"
-                onClick={() => setViewMode('grouped')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
-                  viewMode === 'grouped'
-                    ? 'bg-white text-blue-700 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                disabled={trips.length === 0 && expenses.length === 0}
+                onClick={() => {
+                  const headers = [
+                    'Date',
+                    'Record Type',
+                    'Reference / Category',
+                    'Item / Description',
+                    'Party',
+                    'Challan No.',
+                    'Vehicle No.',
+                    'Driver',
+                    'Quantity',
+                    'Expense Amount (INR)',
+                  ];
+                  const tripRows = trips.map((t) => {
+                    const party = state.parties.find((p) => p.id === t.partyId);
+                    return [
+                      t.date,
+                      `${t.tripType} Trip`,
+                      t.referenceNumber,
+                      t.itemName,
+                      party?.partyName || 'Direct',
+                      t.challanNumber || '',
+                      t.vehicleNumber || '',
+                      t.driverName || '',
+                      t.quantityDisplay,
+                      0,
+                    ];
+                  });
+                  const expRows = expenses.map((e) => [
+                    e.date,
+                    'Operating Expense',
+                    e.category,
+                    e.description || 'Vehicle expense',
+                    '',
+                    '',
+                    stats.vehicle.vehicleNumber,
+                    '',
+                    '',
+                    e.amount,
+                  ]);
+                  const combined = [...tripRows, ...expRows].sort((a, b) =>
+                    String(b[0]).localeCompare(String(a[0]))
+                  );
+                  exportToCSV(
+                    `vehicle-ledger-${stats.vehicle.vehicleNumber}-${getTodayISO()}.csv`,
+                    headers,
+                    combined
+                  );
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 hover:border-emerald-200 text-xs font-semibold transition-colors disabled:opacity-40 disabled:pointer-events-none"
+                title="Export Vehicle Trips & Expenses to CSV (Excel compatible)"
               >
-                <Layers className="w-3.5 h-3.5" /> Date Wise View
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('list')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
-                  viewMode === 'list'
-                    ? 'bg-white text-blue-700 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <ListFilter className="w-3.5 h-3.5" /> List View
+                <Download className="w-3.5 h-3.5" /> Export CSV
               </button>
             </div>
           </div>
@@ -425,10 +515,18 @@ export const VehicleLedgerPage: React.FC = () => {
                                 </p>
                               </div>
                             </div>
-                            <div className="text-right">
+                            <div className="flex items-center gap-3 text-right">
                               <span className="font-extrabold text-sm text-slate-900 tabular-nums">
                                 {t.quantityDisplay}
                               </span>
+                              <button
+                                type="button"
+                                onClick={() => handleEditTrip(t)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 hover:text-blue-700 bg-slate-100 hover:bg-blue-50 border border-slate-200/80 hover:border-blue-200 transition-colors"
+                                title={`Edit ${t.tripType} (${t.referenceNumber})`}
+                              >
+                                <Pencil className="w-3 h-3" /> Edit
+                              </button>
                             </div>
                           </div>
                         );
@@ -506,7 +604,17 @@ export const VehicleLedgerPage: React.FC = () => {
                               {formatDate(t.date)} • Challan: {t.challanNumber || '-'}
                             </p>
                           </div>
-                          <span className="font-bold text-slate-900">{t.quantityDisplay}</span>
+                          <div className="flex items-center gap-3">
+                            <span className="font-bold text-slate-900">{t.quantityDisplay}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleEditTrip(t)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold text-slate-600 hover:text-blue-700 bg-slate-100 hover:bg-blue-50 border border-slate-200/80 hover:border-blue-200 transition-colors"
+                              title={`Edit ${t.tripType} (${t.referenceNumber})`}
+                            >
+                              <Pencil className="w-3 h-3" /> Edit
+                            </button>
+                          </div>
                         </div>
                       );
                     })
@@ -546,6 +654,17 @@ export const VehicleLedgerPage: React.FC = () => {
           )}
         </>
       )}
+
+      <VehicleTripEditModal
+        open={editModalOpen}
+        onClose={() => {
+          setEditModalOpen(false);
+          setEditingInward(null);
+          setEditingOutward(null);
+        }}
+        editingInward={editingInward}
+        editingOutward={editingOutward}
+      />
     </div>
   );
 };

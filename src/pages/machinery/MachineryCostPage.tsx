@@ -22,7 +22,7 @@ import { StatusBadge } from '../../components/ui/StatusBadge';
 import { Modal } from '../../components/ui/Modal';
 import { PaymentModeSelector } from '../../components/ui/PaymentModeSelector';
 
-const MACHINE_CATEGORIES = [
+const DEFAULT_MACHINE_CATEGORIES = [
   'Brick Press',
   'Pan Mixer',
   'Conveyor Belt',
@@ -33,7 +33,7 @@ const MACHINE_CATEGORIES = [
   'Other',
 ];
 
-const COST_CATEGORIES: MachineryCostCategory[] = [
+const DEFAULT_COST_CATEGORIES: string[] = [
   'Maintenance',
   'Repair',
   'Spare Parts',
@@ -52,7 +52,7 @@ const MACHINERY_MIGRATION_SQL = `CREATE TABLE IF NOT EXISTS machines (
     category TEXT NOT NULL DEFAULT 'Production Machine',
     serial_number TEXT DEFAULT '',
     manufacturer TEXT DEFAULT '',
-    purchase_date DATE NOT NULL,
+    purchase_date DATE,
     purchase_cost NUMERIC NOT NULL DEFAULT 0,
     installation_cost NUMERIC NOT NULL DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Maintenance', 'Inactive')),
@@ -98,7 +98,10 @@ DO $$
 BEGIN
     ALTER PUBLICATION supabase_realtime ADD TABLE machinery_costs;
 EXCEPTION WHEN OTHERS THEN NULL;
-END $$;`;
+END $$;
+
+ALTER TABLE machines ALTER COLUMN purchase_date DROP NOT NULL;
+ALTER TABLE business_settings ADD COLUMN IF NOT EXISTS machine_categories JSONB DEFAULT '["Brick Press", "Pan Mixer", "Conveyor Belt", "Loader / JCB", "Generator / DG", "Curing / Boiler", "Electrical Panel", "Other"]'::jsonb;`;
 
 export const MachineryCostPage: React.FC = () => {
   const {
@@ -111,6 +114,10 @@ export const MachineryCostPage: React.FC = () => {
     addMachineryCost,
     updateMachineryCost,
     deleteMachineryCost,
+    addMachineCategory,
+    deleteMachineCategory,
+    addMachineryCostCategory,
+    deleteMachineryCostCategory,
     requestConfirm,
     addToast,
   } = useERP();
@@ -128,13 +135,19 @@ export const MachineryCostPage: React.FC = () => {
   const [editingMachine, setEditingMachine] = useState<Machine | null>(null);
   const [mName, setMName] = useState('');
   const [mCategory, setMCategory] = useState('Brick Press');
-  const [mManufacturer, setMManufacturer] = useState('');
-  const [mSerial, setMSerial] = useState('');
-  const [mPurchaseDate, setMPurchaseDate] = useState(getTodayISO());
+  const [mPurchaseDate, setMPurchaseDate] = useState('');
   const [mPurchaseCost, setMPurchaseCost] = useState<number>(0);
-  const [mInstallCost, setMInstallCost] = useState<number>(0);
-  const [mStatus, setMStatus] = useState<Machine['status']>('Active');
   const [mRemarks, setMRemarks] = useState('');
+  const [catPopoverOpen, setCatPopoverOpen] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+
+  const machineCategories = useMemo(
+    () =>
+      state.settings.machineCategories?.length
+        ? state.settings.machineCategories
+        : DEFAULT_MACHINE_CATEGORIES,
+    [state.settings.machineCategories]
+  );
 
   // Maintenance / Cost Modal State
   const [costModalOpen, setCostModalOpen] = useState(false);
@@ -143,11 +156,19 @@ export const MachineryCostPage: React.FC = () => {
   const [cMachineId, setCMachineId] = useState('');
   const [cCategory, setCCategory] = useState<MachineryCostCategory>('Maintenance');
   const [cDescription, setCDescription] = useState('');
-  const [cVendor, setCVendor] = useState('');
-  const [cBillNo, setCBillNo] = useState('');
   const [cAmount, setCAmount] = useState<number>(0);
   const [cPaymentMode, setCPaymentMode] = useState<PaymentMode>('Cash');
   const [cRemarks, setCRemarks] = useState('');
+  const [costCatPopoverOpen, setCostCatPopoverOpen] = useState(false);
+  const [newCostCatName, setNewCostCatName] = useState('');
+
+  const costCategories = useMemo(
+    () =>
+      state.settings.machineryCostCategories?.length
+        ? state.settings.machineryCostCategories
+        : DEFAULT_COST_CATEGORIES,
+    [state.settings.machineryCostCategories]
+  );
 
   const machines = state.machines || [];
   const machineryCosts = state.machineryCosts || [];
@@ -155,42 +176,56 @@ export const MachineryCostPage: React.FC = () => {
   const openNewMachine = () => {
     setEditingMachine(null);
     setMName('');
-    setMCategory('Brick Press');
-    setMManufacturer('');
-    setMSerial('');
-    setMPurchaseDate(getTodayISO());
+    setMCategory(machineCategories[0] || 'Brick Press');
+    setMPurchaseDate('');
     setMPurchaseCost(0);
-    setMInstallCost(0);
-    setMStatus('Active');
     setMRemarks('');
+    setCatPopoverOpen(false);
+    setNewCategoryName('');
     setMachineModalOpen(true);
   };
 
   const openEditMachine = (m: Machine) => {
     setEditingMachine(m);
     setMName(m.machineName);
-    setMCategory(m.category || 'Brick Press');
-    setMManufacturer(m.manufacturer || '');
-    setMSerial(m.serialNumber || '');
-    setMPurchaseDate(m.purchaseDate || getTodayISO());
+    setMCategory(m.category || machineCategories[0] || 'Brick Press');
+    setMPurchaseDate(m.purchaseDate || '');
     setMPurchaseCost(m.purchaseCost || 0);
-    setMInstallCost(m.installationCost || 0);
-    setMStatus(m.status);
     setMRemarks(m.remarks || '');
+    setCatPopoverOpen(false);
+    setNewCategoryName('');
     setMachineModalOpen(true);
+  };
+
+  const handleAddCategory = () => {
+    const trimmed = newCategoryName.trim();
+    if (!trimmed) return;
+    addMachineCategory(trimmed);
+    setMCategory(trimmed);
+    setNewCategoryName('');
+    setCatPopoverOpen(false);
+  };
+
+  const handleDeleteCategory = (catToDelete: string) => {
+    if (machineCategories.length <= 1) return;
+    const remaining = machineCategories.filter((c) => c !== catToDelete);
+    deleteMachineCategory(catToDelete);
+    if (mCategory === catToDelete && remaining.length > 0) {
+      setMCategory(remaining[0]);
+    }
   };
 
   const openNewCost = (preselectedMachineId?: string) => {
     setEditingCost(null);
     setCDate(getTodayISO());
     setCMachineId(preselectedMachineId || machines[0]?.id || '');
-    setCCategory('Maintenance');
+    setCCategory(costCategories[0] || 'Maintenance');
     setCDescription('');
-    setCVendor('');
-    setCBillNo('');
     setCAmount(0);
     setCPaymentMode('Cash');
     setCRemarks('');
+    setCostCatPopoverOpen(false);
+    setNewCostCatName('');
     setCostModalOpen(true);
   };
 
@@ -200,12 +235,30 @@ export const MachineryCostPage: React.FC = () => {
     setCMachineId(c.machineId);
     setCCategory(c.category);
     setCDescription(c.description);
-    setCVendor(c.vendorName || '');
-    setCBillNo(c.billNumber || '');
     setCAmount(c.amount);
     setCPaymentMode(c.paymentMode || 'Cash');
     setCRemarks(c.remarks || '');
+    setCostCatPopoverOpen(false);
+    setNewCostCatName('');
     setCostModalOpen(true);
+  };
+
+  const handleAddCostCategory = () => {
+    const trimmed = newCostCatName.trim();
+    if (!trimmed) return;
+    addMachineryCostCategory(trimmed);
+    setCCategory(trimmed);
+    setNewCostCatName('');
+    setCostCatPopoverOpen(false);
+  };
+
+  const handleDeleteCostCategory = (catToDelete: string) => {
+    if (costCategories.length <= 1) return;
+    const remaining = costCategories.filter((c) => c !== catToDelete);
+    deleteMachineryCostCategory(catToDelete);
+    if (cCategory === catToDelete && remaining.length > 0) {
+      setCCategory(remaining[0]);
+    }
   };
 
   useEffect(() => {
@@ -242,12 +295,12 @@ export const MachineryCostPage: React.FC = () => {
     const payload = {
       machineName: mName.trim(),
       category: mCategory,
-      manufacturer: mManufacturer.trim() || undefined,
-      serialNumber: mSerial.trim() || undefined,
-      purchaseDate: mPurchaseDate,
+      manufacturer: editingMachine?.manufacturer || undefined,
+      serialNumber: editingMachine?.serialNumber || undefined,
+      purchaseDate: mPurchaseDate || '',
       purchaseCost: Number(mPurchaseCost) || 0,
-      installationCost: Number(mInstallCost) || 0,
-      status: mStatus,
+      installationCost: editingMachine?.installationCost || 0,
+      status: editingMachine?.status || ('Active' as Machine['status']),
       remarks: mRemarks.trim() || undefined,
     };
     const ok = editingMachine
@@ -258,15 +311,14 @@ export const MachineryCostPage: React.FC = () => {
 
   const handleCostSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!cMachineId || !cDescription.trim() || cAmount <= 0) return;
     const payload = {
-      machineId: cMachineId,
-      date: cDate,
-      category: cCategory,
+      machineId: cMachineId || machines[0]?.id || '',
+      date: cDate || getTodayISO(),
+      category: cCategory || costCategories[0] || 'Maintenance',
       description: cDescription.trim(),
-      vendorName: cVendor.trim() || undefined,
-      billNumber: cBillNo.trim() || undefined,
-      amount: Number(cAmount),
+      vendorName: editingCost?.vendorName || undefined,
+      billNumber: editingCost?.billNumber || undefined,
+      amount: Number(cAmount) || 0,
       paymentMode: cPaymentMode,
       remarks: cRemarks.trim() || undefined,
     };
@@ -297,7 +349,7 @@ export const MachineryCostPage: React.FC = () => {
     return machines
       .map((m) => getMachineStats(state, m.id)!)
       .filter(Boolean)
-      .sort((a, b) => b.machine.purchaseDate.localeCompare(a.machine.purchaseDate));
+      .sort((a, b) => (b.machine.purchaseDate || '').localeCompare(a.machine.purchaseDate || ''));
   }, [machines, state]);
 
   const costRows = useMemo(() => {
@@ -345,7 +397,7 @@ export const MachineryCostPage: React.FC = () => {
       render: (r) => (
         <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-700">
           <Calendar className="w-3.5 h-3.5 text-slate-400" />
-          {formatDate(r.machine.purchaseDate)}
+          {r.machine.purchaseDate ? formatDate(r.machine.purchaseDate) : '—'}
         </span>
       ),
     },
@@ -514,8 +566,6 @@ export const MachineryCostPage: React.FC = () => {
       ),
     },
   ];
-
-  const liveCapitalPreview = (Number(mPurchaseCost) || 0) + (Number(mInstallCost) || 0);
 
   return (
     <div className="space-y-5">
@@ -706,7 +756,7 @@ export const MachineryCostPage: React.FC = () => {
                 className="px-3 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-xl"
               >
                 <option value="All">All Categories</option>
-                {COST_CATEGORIES.map((cat) => (
+                {costCategories.map((cat) => (
                   <option key={cat} value={cat}>
                     {cat}
                   </option>
@@ -725,64 +775,140 @@ export const MachineryCostPage: React.FC = () => {
         maxWidth="4xl"
       >
         <form onSubmit={handleMachineSubmit} className="space-y-3">
-          {/* Row 1 */}
-          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
-            <div className="col-span-2">
+          {/* Row 1: Machine Name, Category (Add/Delete) & Arrival Date (Optional) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">Machine Name *</label>
               <input
                 required
                 value={mName}
                 onChange={(e) => setMName(e.target.value)}
                 placeholder="e.g. Hydraulic Flyash Brick Press 8-Cavity"
-                className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-xl"
+                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
                 autoFocus
               />
             </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Category</label>
-              <select
-                value={mCategory}
-                onChange={(e) => setMCategory(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl bg-white"
-              >
-                {MACHINE_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
+
+            <div className="relative">
+              <div className="flex items-center justify-between mb-1 gap-1">
+                <label className="block text-[11px] font-semibold text-slate-600">Category</label>
+                <button
+                  type="button"
+                  onClick={() => setCatPopoverOpen((v) => !v)}
+                  className="text-[10px] font-bold text-blue-600 hover:text-blue-700 whitespace-nowrap"
+                >
+                  {catPopoverOpen ? 'Close' : '+ Add / Delete'}
+                </button>
+              </div>
+
+              {catPopoverOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setCatPopoverOpen(false)} />
+                  <div className="absolute right-0 top-full mt-1.5 z-50 w-72 p-2.5 bg-white border border-blue-200 rounded-xl shadow-xl space-y-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Add New Category
+                    </p>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={newCategoryName}
+                        onChange={(e) => setNewCategoryName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddCategory();
+                          }
+                        }}
+                        placeholder="e.g. Vibrator / Pallet"
+                        className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-slate-50 border border-blue-200 rounded-lg focus:outline-none focus:bg-white focus:border-blue-500"
+                        autoFocus
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddCategory}
+                        className="px-3 py-1.5 bg-[#00254f] hover:bg-[#001d3f] text-white rounded-lg text-xs font-bold shrink-0"
+                      >
+                        Add
+                      </button>
+                    </div>
+                    <div className="pt-1.5 border-t border-slate-100">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                        Saved Categories ({machineCategories.length})
+                      </p>
+                      <div className="max-h-36 overflow-y-auto space-y-1 pr-0.5">
+                        {machineCategories.map((c) => (
+                          <div
+                            key={c}
+                            className={`flex items-center justify-between gap-2 px-2 py-1 rounded-lg text-xs ${
+                              c === mCategory ? 'bg-blue-50 text-blue-800 font-semibold' : 'bg-slate-50 text-slate-700'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMCategory(c);
+                                setCatPopoverOpen(false);
+                              }}
+                              className="flex-1 text-left truncate"
+                            >
+                              {c}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCategory(c)}
+                              disabled={machineCategories.length <= 1}
+                              title={machineCategories.length <= 1 ? 'At least one category required' : `Delete ${c}`}
+                              className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 disabled:pointer-events-none transition-colors shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              <div className="flex items-center gap-1.5">
+                <select
+                  value={mCategory}
+                  onChange={(e) => setMCategory(e.target.value)}
+                  className="flex-1 min-w-0 px-2.5 py-2 text-xs border border-slate-200 rounded-xl bg-white"
+                >
+                  {machineCategories.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                  {mCategory && !machineCategories.includes(mCategory) && (
+                    <option value={mCategory}>{mCategory}</option>
+                  )}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteCategory(mCategory)}
+                  disabled={machineCategories.length <= 1 || !machineCategories.includes(mCategory)}
+                  title={machineCategories.length <= 1 ? 'At least one category required' : `Delete "${mCategory}"`}
+                  className="p-2 rounded-xl border border-slate-200 bg-white text-slate-400 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 disabled:opacity-30 disabled:pointer-events-none transition-colors shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
+
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Manufacturer / Brand</label>
-              <input
-                value={mManufacturer}
-                onChange={(e) => setMManufacturer(e.target.value)}
-                placeholder="Supplier / Brand"
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Serial / Model No.</label>
-              <input
-                value={mSerial}
-                onChange={(e) => setMSerial(e.target.value)}
-                placeholder="Model / Serial"
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Arrival / Purchase Date *</label>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Arrival / Purchase Date (Optional)</label>
               <input
                 type="date"
-                required
                 value={mPurchaseDate}
                 onChange={(e) => setMPurchaseDate(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
+                className="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-xl"
               />
             </div>
           </div>
 
-          {/* Row 2 */}
-          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 items-end p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-            <div className="col-span-2">
+          {/* Row 2: Machine Purchase Cost & Remarks */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">Machine Purchase Cost (INR)</label>
               <input
                 type="number"
@@ -791,48 +917,18 @@ export const MachineryCostPage: React.FC = () => {
                 value={mPurchaseCost || ''}
                 onChange={(e) => setMPurchaseCost(Number(e.target.value))}
                 placeholder="0"
-                className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl font-bold"
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl font-bold"
               />
             </div>
-            <div className="col-span-2">
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Installation / Transport Cost (INR)</label>
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Remarks</label>
               <input
-                type="number"
-                min={0}
-                step="0.01"
-                value={mInstallCost || ''}
-                onChange={(e) => setMInstallCost(Number(e.target.value))}
-                placeholder="0"
-                className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl font-semibold"
+                value={mRemarks}
+                onChange={(e) => setMRemarks(e.target.value)}
+                placeholder="Optional notes..."
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl"
               />
             </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Status</label>
-              <select
-                value={mStatus}
-                onChange={(e) => setMStatus(e.target.value as Machine['status'])}
-                className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl"
-              >
-                <option value="Active">Active</option>
-                <option value="Maintenance">Maintenance</option>
-                <option value="Inactive">Inactive</option>
-              </select>
-            </div>
-            <div className="px-3 py-1.5 rounded-xl bg-[#00254f] text-white">
-              <p className="text-[10px] uppercase tracking-wider text-slate-300">Initial Total</p>
-              <p className="text-sm font-extrabold text-[#fe7702] tabular-nums">{formatINR(liveCapitalPreview)}</p>
-            </div>
-          </div>
-
-          {/* Row 3 */}
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Remarks / Machine Specifications</label>
-            <input
-              value={mRemarks}
-              onChange={(e) => setMRemarks(e.target.value)}
-              placeholder="Capacity, warranty info, motor HP, notes..."
-              className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-xl"
-            />
           </div>
 
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
@@ -847,7 +943,7 @@ export const MachineryCostPage: React.FC = () => {
               type="submit"
               className="px-5 py-1.5 text-xs font-semibold text-white bg-[#00254f] hover:bg-[#001d3f] rounded-xl shadow-xs"
             >
-              {editingMachine ? 'Update Machine in DB' : 'Save Machine to DB'}
+              Save
             </button>
           </div>
         </form>
@@ -860,22 +956,21 @@ export const MachineryCostPage: React.FC = () => {
         title={editingCost ? 'Edit Machinery Maintenance / Cost' : 'Record Machinery Maintenance / Cost'}
         maxWidth="4xl"
       >
-        <form onSubmit={handleCostSubmit} className="space-y-3">
+        <form noValidate onSubmit={handleCostSubmit} className="space-y-3">
           {/* Row 1 */}
-          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-6 gap-2.5">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Date *</label>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Date</label>
               <input
                 type="date"
-                required
                 value={cDate}
                 onChange={(e) => setCDate(e.target.value)}
                 className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
               />
             </div>
-            <div className="col-span-3">
+            <div className="sm:col-span-3">
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-[11px] font-semibold text-slate-600">Select Machine *</label>
+                <label className="block text-[11px] font-semibold text-slate-600">Select Machine</label>
                 <button
                   type="button"
                   onClick={() => {
@@ -888,7 +983,6 @@ export const MachineryCostPage: React.FC = () => {
                 </button>
               </div>
               <select
-                required
                 value={cMachineId}
                 onChange={(e) => setCMachineId(e.target.value)}
                 className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-xl bg-white"
@@ -903,61 +997,132 @@ export const MachineryCostPage: React.FC = () => {
                 ))}
               </select>
             </div>
-            <div className="col-span-2">
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Cost Category *</label>
-              <select
-                value={cCategory}
-                onChange={(e) => setCCategory(e.target.value as MachineryCostCategory)}
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl bg-white"
-              >
-                {COST_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
+            <div className="sm:col-span-2 relative">
+              <div className="flex items-center justify-between mb-1 gap-1">
+                <label className="block text-[11px] font-semibold text-slate-600">Cost Category</label>
+                <button
+                  type="button"
+                  onClick={() => setCostCatPopoverOpen((v) => !v)}
+                  className="text-[10px] font-bold text-blue-600 hover:text-blue-700 whitespace-nowrap"
+                >
+                  {costCatPopoverOpen ? 'Close' : '+ Add / Delete'}
+                </button>
+              </div>
+
+              {costCatPopoverOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setCostCatPopoverOpen(false)} />
+                  <div className="absolute right-0 top-full mt-1.5 z-50 w-72 p-2.5 bg-white border border-blue-200 rounded-xl shadow-xl space-y-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Add New Cost Category
+                    </p>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={newCostCatName}
+                        onChange={(e) => setNewCostCatName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddCostCategory();
+                          }
+                        }}
+                        placeholder="e.g. Hydraulic / Welding"
+                        className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-slate-50 border border-blue-200 rounded-lg focus:outline-none focus:bg-white focus:border-blue-500"
+                        autoFocus
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddCostCategory}
+                        className="px-3 py-1.5 bg-[#00254f] hover:bg-[#001d3f] text-white rounded-lg text-xs font-bold shrink-0"
+                      >
+                        Add
+                      </button>
+                    </div>
+                    <div className="pt-1.5 border-t border-slate-100">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                        Saved Cost Categories ({costCategories.length})
+                      </p>
+                      <div className="max-h-36 overflow-y-auto space-y-1 pr-0.5">
+                        {costCategories.map((c) => (
+                          <div
+                            key={c}
+                            className={`flex items-center justify-between gap-2 px-2 py-1 rounded-lg text-xs ${
+                              c === cCategory ? 'bg-blue-50 text-blue-800 font-semibold' : 'bg-slate-50 text-slate-700'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCCategory(c);
+                                setCostCatPopoverOpen(false);
+                              }}
+                              className="flex-1 text-left truncate"
+                            >
+                              {c}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCostCategory(c)}
+                              disabled={costCategories.length <= 1}
+                              title={costCategories.length <= 1 ? 'At least one category required' : `Delete ${c}`}
+                              className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 disabled:pointer-events-none transition-colors shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              <div className="flex items-center gap-1.5">
+                <select
+                  value={cCategory}
+                  onChange={(e) => setCCategory(e.target.value as MachineryCostCategory)}
+                  className="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl bg-white"
+                >
+                  {costCategories.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                  {cCategory && !costCategories.includes(cCategory) && (
+                    <option value={cCategory}>{cCategory}</option>
+                  )}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteCostCategory(cCategory)}
+                  disabled={costCategories.length <= 1 || !costCategories.includes(cCategory)}
+                  title={costCategories.length <= 1 ? 'At least one category required' : `Delete "${cCategory}"`}
+                  className="p-1.5 rounded-xl border border-slate-200 bg-white text-slate-400 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 disabled:opacity-30 disabled:pointer-events-none transition-colors shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
 
           {/* Row 2 */}
-          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
-            <div className="col-span-3">
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Work / Spare Part Description *</label>
-              <input
-                required
-                value={cDescription}
-                onChange={(e) => setCDescription(e.target.value)}
-                placeholder="e.g. Hydraulic oil seal change & piston servicing"
-                className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-xl"
-                autoFocus
-              />
-            </div>
-            <div className="col-span-2">
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Technician / Vendor Name</label>
-              <input
-                value={cVendor}
-                onChange={(e) => setCVendor(e.target.value)}
-                placeholder="Service engineer / Hardware shop"
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Bill / Slip No.</label>
-              <input
-                value={cBillNo}
-                onChange={(e) => setCBillNo(e.target.value)}
-                placeholder="Optional bill no."
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl"
-              />
-            </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Work / Spare Part Description</label>
+            <input
+              value={cDescription}
+              onChange={(e) => setCDescription(e.target.value)}
+              placeholder="e.g. Hydraulic oil seal change & piston servicing"
+              className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-xl"
+              autoFocus
+            />
           </div>
 
           {/* Row 3 */}
-          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-            <div className="col-span-2">
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Cost Amount (INR) *</label>
+          <div className="grid grid-cols-1 sm:grid-cols-6 gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Cost Amount (INR)</label>
               <input
                 type="number"
-                required
-                min={1}
+                min={0}
                 step="0.01"
                 value={cAmount || ''}
                 onChange={(e) => setCAmount(Number(e.target.value))}
@@ -965,13 +1130,13 @@ export const MachineryCostPage: React.FC = () => {
                 className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl font-bold text-rose-600"
               />
             </div>
-            <div className="col-span-2">
+            <div className="sm:col-span-2">
               <PaymentModeSelector
                 value={cPaymentMode}
                 onChange={(mode) => setCPaymentMode(mode as PaymentMode)}
               />
             </div>
-            <div className="col-span-2">
+            <div className="sm:col-span-2">
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">Remarks</label>
               <input
                 value={cRemarks}
@@ -994,7 +1159,7 @@ export const MachineryCostPage: React.FC = () => {
               type="submit"
               className="px-5 py-1.5 text-xs font-semibold text-white bg-[#fe7702] hover:bg-[#e56800] rounded-xl shadow-xs"
             >
-              {editingCost ? 'Update Cost in DB' : 'Save Cost to DB'}
+              Save
             </button>
           </div>
         </form>

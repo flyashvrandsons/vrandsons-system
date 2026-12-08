@@ -54,6 +54,8 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   productUnits: ['PCS', 'Bricks', 'TON', 'NOS', 'KG'],
   materialCategories: ['Flyash', 'Cement', 'Sand', 'Chemical', 'Other'],
   productCategories: ['Flyash Bricks', 'Paver Blocks', 'Solid Blocks', 'Other'],
+  machineCategories: ['Brick Press', 'Pan Mixer', 'Conveyor Belt', 'Loader / JCB', 'Generator / DG', 'Curing / Boiler', 'Electrical Panel', 'Other'],
+  machineryCostCategories: ['Maintenance', 'Repair', 'Spare Parts', 'Service', 'Electrical', 'Oil & Lubrication', 'Overhaul', 'Installation', 'Other'],
   paymentModes: ['Bank Transfer', 'Cash', 'UPI', 'Cheque', 'Aangadiyu', 'Other'],
   defaultMinRawStockKg: 0,
   defaultMinProductStock: 0,
@@ -1942,6 +1944,7 @@ export function createDemoERPState(): ERPState {
     machineryCosts,
     labours: [],
     labourTransactions: [],
+    generatedBills: [],
     stockAdjustments: [],
     settings: DEFAULT_SETTINGS,
   };
@@ -1968,6 +1971,7 @@ export function createEmptyERPState(): ERPState {
     machineryCosts: [],
     labours: [],
     labourTransactions: [],
+    generatedBills: [],
     stockAdjustments: [],
     settings: DEFAULT_SETTINGS,
   };

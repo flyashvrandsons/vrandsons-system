@@ -24,7 +24,6 @@ import {
   X,
   AlertTriangle,
   CheckCircle2,
-  Building2,
   FileText,
   RefreshCw,
   LogOut,
@@ -79,13 +78,21 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    id: 'sales',
-    label: 'Sales & Billing',
+    id: 'statement',
+    label: 'Statement',
+    icon: <FileText className="w-4 h-4" />,
+    children: [
+      { label: 'Supplier', to: '/statement/supplier' },
+      { label: 'Customer', to: '/statement/customer' },
+    ],
+  },
+  {
+    id: 'billing',
+    label: 'Billing',
     icon: <Receipt className="w-4 h-4" />,
     children: [
-      { label: 'Sales Records', to: '/sales' },
-      { label: 'Customer Payments', to: '/sales/payments' },
-      { label: 'Outstanding Receivables', to: '/sales/receivables' },
+      { label: 'Supplier', to: '/billing/supplier' },
+      { label: 'Customer', to: '/billing/customer' },
     ],
   },
   {
@@ -112,14 +119,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'Outstanding Payables', to: '/purchases/payables' },
     ],
   },
-  {
-    id: 'production',
-    label: 'Production Management',
-    icon: <Factory className="w-4 h-4" />,
-    children: [
-      { label: 'Production History', to: '/production/history' },
-    ],
-  },
+  { id: 'production', label: 'Production Management', icon: <Factory className="w-4 h-4" />, to: '/production/history' },
   {
     id: 'parties',
     label: 'Customers & Suppliers',
@@ -128,11 +128,11 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'All Parties', to: '/parties' },
       { label: 'Customers', to: '/parties/customers' },
       { label: 'Suppliers', to: '/parties/suppliers' },
-      { label: 'Companies', to: '/parties/companies' },
     ],
   },
   { id: 'machinery', label: 'Machinery Cost', icon: <Wrench className="w-4 h-4" />, to: '/machinery' },
   { id: 'labour', label: 'Labour Management', icon: <HardHat className="w-4 h-4" />, to: '/labour' },
+  { id: 'generate-bills', label: 'Generate Bills', icon: <FileText className="w-4 h-4" />, to: '/generate-bills' },
   { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" />, to: '/settings' },
 ];
 
@@ -568,17 +568,6 @@ export const AppLayout: React.FC = () => {
         });
       }
     }
-    for (const c of state.companies) {
-      if (c.name.toLowerCase().includes(q)) {
-        results.push({
-          id: c.id,
-          category: 'Company',
-          title: c.name,
-          subtitle: c.city,
-          to: '/parties/companies',
-        });
-      }
-    }
     for (const inv of state.salesInvoices) {
       if (inv.invoiceNumber.toLowerCase().includes(q) || inv.challanNumber.toLowerCase().includes(q)) {
         results.push({
@@ -624,6 +613,21 @@ export const AppLayout: React.FC = () => {
           title: m.machineName,
           subtitle: `${m.machineCode} • ${m.category}`,
           to: '/machinery',
+        });
+      }
+    }
+    for (const gb of state.generatedBills || []) {
+      if (
+        gb.billNumber.toLowerCase().includes(q) ||
+        gb.buyerName.toLowerCase().includes(q) ||
+        gb.billName.toLowerCase().includes(q)
+      ) {
+        results.push({
+          id: gb.id,
+          category: 'Generated Bill',
+          title: `${gb.billType} #${gb.billNumber}`,
+          subtitle: `${gb.buyerName || gb.billName} • ${formatINR(gb.grandTotal)}`,
+          to: '/generate-bills',
         });
       }
     }
@@ -802,14 +806,14 @@ export const AppLayout: React.FC = () => {
                       { label: 'Add Outward / Sale', to: '/inventory/register?new=outward', icon: <Package className="w-4 h-4 text-emerald-600" /> },
                       { label: 'Add Production Batch', to: '/production/history?new=1', icon: <Factory className="w-4 h-4 text-amber-600" /> },
                       { label: 'Create Sales Invoice', to: '/inventory/register?new=outward', icon: <Receipt className="w-4 h-4 text-blue-600" /> },
+                      { label: 'Generate Customer Bill', to: '/generate-bills', icon: <FileText className="w-4 h-4 text-[#00254f]" /> },
                       { label: 'Create Purchase Bill', to: '/inventory/register?new=inward', icon: <FileText className="w-4 h-4 text-indigo-600" /> },
                       { label: 'Record Customer Receipt', to: '/sales/payments?new=1', icon: <Wallet className="w-4 h-4 text-emerald-600" /> },
                       { label: 'Record Supplier Payment', to: '/purchases/payments?new=1', icon: <Wallet className="w-4 h-4 text-rose-600" /> },
                       { label: 'Add Customer / Supplier', to: '/parties?new=1', icon: <Users className="w-4 h-4 text-violet-600" /> },
-                      { label: 'Add Company', to: '/parties/companies?new=1', icon: <Building2 className="w-4 h-4 text-slate-600" /> },
                       { label: 'Add Vehicle', to: '/vehicles?new=1', icon: <Truck className="w-4 h-4 text-slate-700" /> },
                       { label: 'Add Machine / Cost', to: '/machinery?new=machine', icon: <Wrench className="w-4 h-4 text-[#fe7702]" /> },
-                      { label: 'Add Labour / Daily Pay', to: '/labour?new=pay', icon: <HardHat className="w-4 h-4 text-amber-600" /> },
+                      { label: 'Add Labour / Upaad', to: '/labour?new=upaad', icon: <HardHat className="w-4 h-4 text-amber-600" /> },
                     ].map((item) => (
                       <button
                         key={item.label}

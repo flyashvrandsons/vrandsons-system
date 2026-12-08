@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowDownLeft, Printer, Wallet, User } from 'lucide-react';
 import { useERP } from '../../context/ERPContext';
 import { getSalesInvoiceFinancials } from '../../utils/calculations';
-import { formatDate, formatINR, formatNumber, getTodayISO } from '../../utils/format';
+import { formatBusinessAddressLine, formatDate, formatINR, formatNumber, getTodayISO } from '../../utils/format';
 import { DataTable, Column, DateFilterControl, DateFilterValue, EMPTY_DATE_FILTER, matchesDateFilter } from '../../components/ui/DataTable';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { PaymentModal } from '../../components/payments/PaymentModal';
@@ -166,7 +166,7 @@ export const ReceivablesPage: React.FC = () => {
         >
           <SimpleStatementDocument
             businessName={state.settings.businessName}
-            cityLine={[state.settings.city, state.settings.state].filter(Boolean).join(', ')}
+            cityLine={formatBusinessAddressLine(state.settings)}
             phone={state.settings.phone}
             docNumberLabel="Statement No"
             docNumber="REC-OUTSTANDING"

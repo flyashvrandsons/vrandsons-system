@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS machines (
     category TEXT NOT NULL DEFAULT 'Production Machine',
     serial_number TEXT DEFAULT '',
     manufacturer TEXT DEFAULT '',
-    purchase_date DATE NOT NULL,
+    purchase_date DATE,
     purchase_cost NUMERIC NOT NULL DEFAULT 0,
     installation_cost NUMERIC NOT NULL DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Maintenance', 'Inactive')),
@@ -57,3 +57,7 @@ BEGIN
     ALTER PUBLICATION supabase_realtime ADD TABLE machinery_costs;
 EXCEPTION WHEN OTHERS THEN NULL;
 END $$;
+
+ALTER TABLE machines ALTER COLUMN purchase_date DROP NOT NULL;
+ALTER TABLE business_settings ADD COLUMN IF NOT EXISTS machine_categories JSONB DEFAULT '["Brick Press", "Pan Mixer", "Conveyor Belt", "Loader / JCB", "Generator / DG", "Curing / Boiler", "Electrical Panel", "Other"]'::jsonb;
+ALTER TABLE business_settings ADD COLUMN IF NOT EXISTS machinery_cost_categories JSONB DEFAULT '["Maintenance", "Repair", "Spare Parts", "Service", "Electrical", "Oil & Lubrication", "Overhaul", "Installation", "Other"]'::jsonb;
