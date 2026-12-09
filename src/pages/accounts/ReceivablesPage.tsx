@@ -46,7 +46,6 @@ export const ReceivablesPage: React.FC = () => {
   }, [state, overdueOnly, dateFilter]);
 
   const totalOutstanding = rows.reduce((s, r) => s + r.pending, 0);
-  const overdueAmount = rows.filter((r) => r.isOverdue).reduce((s, r) => s + r.pending, 0);
 
   type Row = (typeof rows)[number];
   const columns: Column<Row>[] = [
@@ -116,14 +115,10 @@ export const ReceivablesPage: React.FC = () => {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="bg-[#00254f] text-white rounded-2xl p-4 border-b-4 border-[#fe7702]">
           <p className="text-xs font-semibold text-slate-400 uppercase">Total Outstanding Receivables</p>
           <p className="text-2xl font-extrabold text-emerald-400 mt-1 tabular-nums">{formatINR(totalOutstanding)}</p>
-        </div>
-        <div className="bg-white rounded-2xl p-4 border border-slate-200/80">
-          <p className="text-xs font-semibold text-slate-500 uppercase">Overdue Amount</p>
-          <p className="text-2xl font-extrabold text-rose-600 mt-1 tabular-nums">{formatINR(overdueAmount)}</p>
         </div>
         <div className="bg-white rounded-2xl p-4 border border-slate-200/80">
           <p className="text-xs font-semibold text-slate-500 uppercase">Pending Invoices</p>

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Receipt, Plus, Printer, Wallet, LayoutList, Columns2, Trash2, Download } from 'lucide-react';
+import { Receipt, Plus, Printer, Wallet, LayoutList, Columns2, Trash2, Download, RotateCcw } from 'lucide-react';
 import { useERP } from '../../context/ERPContext';
 import { getSalesInvoiceFinancials } from '../../utils/calculations';
 import { exportToCSV, formatDate, formatINR, formatNumber, getTodayISO } from '../../utils/format';
@@ -8,6 +8,7 @@ import { DataTable, Column, DateFilterControl, DateFilterValue, EMPTY_DATE_FILTE
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { InvoicePrintModal } from '../../components/billing/InvoicePrintModal';
 import { PaymentModal } from '../../components/payments/PaymentModal';
+import { RevertPaymentModal } from '../../components/payments/RevertPaymentModal';
 import { SalesInvoice } from '../../types/erp';
 
 interface SalesManagementPageProps {
@@ -28,6 +29,7 @@ export const SalesManagementPage: React.FC<SalesManagementPageProps> = ({ invoic
   const [selectedId, setSelectedId] = useState<string>(state.salesInvoices[0]?.id || '');
   const [printInvoice, setPrintInvoice] = useState<SalesInvoice | null>(null);
   const [payInvoice, setPayInvoice] = useState<SalesInvoice | null>(null);
+  const [revertInvoice, setRevertInvoice] = useState<SalesInvoice | null>(null);
 
   const rows = useMemo(() => {
     return state.salesInvoices
@@ -58,7 +60,6 @@ export const SalesManagementPage: React.FC<SalesManagementPageProps> = ({ invoic
   }, [state, customerFilter, productFilter, statusFilter, fyFilter, dateFilter]);
 
   const activeRow = rows.find((r) => r.inv.id === selectedId) || rows[0] || null;
-  const totalOverdue = rows.filter((r) => r.status === 'Overdue').reduce((s, r) => s + r.pending, 0);
   const totalOutstanding = rows.reduce((s, r) => s + r.pending, 0);
   const totalBilled = rows.reduce((s, r) => s + r.inv.finalAmount, 0);
 
@@ -116,6 +117,15 @@ export const SalesManagementPage: React.FC<SalesManagementPageProps> = ({ invoic
               <Wallet className="w-4 h-4" />
             </button>
           )}
+          {r.received > 0.01 && (
+            <button
+              onClick={() => setRevertInvoice(r.inv)}
+              className="p-1.5 rounded-lg text-amber-600 hover:bg-amber-50"
+              title="Revert Payment"
+            >
+              <RotateCcw className="w-4 h-4" />
+            </button>
+          )}
           <button
             onClick={() =>
               requestConfirm({
@@ -123,7 +133,7 @@ export const SalesManagementPage: React.FC<SalesManagementPageProps> = ({ invoic
                 message: `Delete ${r.inv.invoiceNumber}? Linked outward stock will be restored.`,
                 confirmLabel: 'Delete',
                 danger: true,
-                onConfirm: () => deleteOutwardAndInvoice(r.inv.outwardTransactionId),
+                onConfirm: () => deleteOutwardAndInvoice(r.inv.outwardTransactionId || r.inv.id),
               })
             }
             className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50"
@@ -224,14 +234,7 @@ export const SalesManagementPage: React.FC<SalesManagementPageProps> = ({ invoic
       </div>
 
       {/* Summary Banner inspired by reference screenshot */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs">
-          <p className="text-xs font-semibold text-slate-500 uppercase">Overdue Receivables</p>
-          <p className="text-3xl font-extrabold text-rose-600 mt-1 tabular-nums">{formatINR(totalOverdue)}</p>
-          <p className="text-xs text-slate-400 mt-1">
-            {rows.filter((r) => r.status === 'Overdue').length} overdue invoices
-          </p>
-        </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs">
           <p className="text-xs font-semibold text-slate-500 uppercase">Total Outstanding</p>
           <p className="text-3xl font-extrabold text-slate-900 mt-1 tabular-nums">{formatINR(totalOutstanding)}</p>
@@ -396,6 +399,14 @@ export const SalesManagementPage: React.FC<SalesManagementPageProps> = ({ invoic
                         <Wallet className="w-3.5 h-3.5" /> Record Payment
                       </button>
                     )}
+                    {activeRow.received > 0.01 && (
+                      <button
+                        onClick={() => setRevertInvoice(activeRow.inv)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" /> Revert Payment
+                      </button>
+                    )}
                   </div>
                 </div>
               </>
@@ -426,6 +437,16 @@ export const SalesManagementPage: React.FC<SalesManagementPageProps> = ({ invoic
           direction="CustomerReceipt"
           presetPartyId={payInvoice.partyId}
           presetDocId={payInvoice.id}
+        />
+      )}
+      {revertInvoice && (
+        <RevertPaymentModal
+          open={Boolean(revertInvoice)}
+          onClose={() => setRevertInvoice(null)}
+          direction="CustomerReceipt"
+          partyId={revertInvoice.partyId}
+          docId={revertInvoice.id}
+          docNumber={revertInvoice.invoiceNumber}
         />
       )}
     </div>

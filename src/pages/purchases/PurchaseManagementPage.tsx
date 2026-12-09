@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ShoppingCart, Plus, Printer, Wallet, Eye } from 'lucide-react';
+import { ShoppingCart, Plus, Printer, Wallet, Eye, RotateCcw, Trash2 } from 'lucide-react';
 import { useERP } from '../../context/ERPContext';
 import { getPurchaseBillFinancials } from '../../utils/calculations';
 import { formatDate, formatINR, formatNumber } from '../../utils/format';
@@ -9,6 +9,7 @@ import { StatusBadge } from '../../components/ui/StatusBadge';
 import { Modal } from '../../components/ui/Modal';
 import { PurchaseBillPrintModal } from '../../components/billing/PurchaseBillPrintModal';
 import { PaymentModal } from '../../components/payments/PaymentModal';
+import { RevertPaymentModal } from '../../components/payments/RevertPaymentModal';
 import { PurchaseBill } from '../../types/erp';
 
 interface PurchaseManagementPageProps {
@@ -16,7 +17,7 @@ interface PurchaseManagementPageProps {
 }
 
 export const PurchaseManagementPage: React.FC<PurchaseManagementPageProps> = ({ billsView = false }) => {
-  const { state } = useERP();
+  const { state, deleteInwardAndPurchase, requestConfirm } = useERP();
   const navigate = useNavigate();
 
   const [supplierFilter, setSupplierFilter] = useState('All');
@@ -28,6 +29,7 @@ export const PurchaseManagementPage: React.FC<PurchaseManagementPageProps> = ({ 
   const [detailBill, setDetailBill] = useState<PurchaseBill | null>(null);
   const [printBill, setPrintBill] = useState<PurchaseBill | null>(null);
   const [payBill, setPayBill] = useState<PurchaseBill | null>(null);
+  const [revertBill, setRevertBill] = useState<PurchaseBill | null>(null);
 
   const rows = useMemo(() => {
     return state.purchaseBills
@@ -113,6 +115,31 @@ export const PurchaseManagementPage: React.FC<PurchaseManagementPageProps> = ({ 
               <Wallet className="w-4 h-4" />
             </button>
           )}
+          {r.paid > 0.01 && (
+            <button
+              onClick={() => setRevertBill(r.bill)}
+              className="p-1.5 rounded-lg text-amber-600 hover:bg-amber-50"
+              title="Revert Payment"
+            >
+              <RotateCcw className="w-4 h-4" />
+            </button>
+          )}
+          <button
+            onClick={() =>
+              requestConfirm({
+                title: 'Delete Purchase Bill & Inward',
+                message: `Delete ${r.bill.purchaseNumber}? Linked inward stock will be rolled back.`,
+                confirmLabel: 'Delete',
+                danger: true,
+                onConfirm: () =>
+                  deleteInwardAndPurchase(r.bill.inwardTransactionId || r.bill.id),
+              })
+            }
+            className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50"
+            title="Delete Purchase Bill"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
         </div>
       ),
     },
@@ -279,6 +306,18 @@ export const PurchaseManagementPage: React.FC<PurchaseManagementPageProps> = ({ 
                     <Wallet className="w-4 h-4" /> Record Supplier Payment
                   </button>
                 )}
+                {fin.settledAmount > 0.01 && (
+                  <button
+                    onClick={() => {
+                      const b = detailBill;
+                      setDetailBill(null);
+                      setRevertBill(b);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold"
+                  >
+                    <RotateCcw className="w-4 h-4" /> Revert Payment
+                  </button>
+                )}
               </div>
             </div>
           );
@@ -293,6 +332,16 @@ export const PurchaseManagementPage: React.FC<PurchaseManagementPageProps> = ({ 
           direction="SupplierPayment"
           presetPartyId={payBill.partyId}
           presetDocId={payBill.id}
+        />
+      )}
+      {revertBill && (
+        <RevertPaymentModal
+          open={Boolean(revertBill)}
+          onClose={() => setRevertBill(null)}
+          direction="SupplierPayment"
+          partyId={revertBill.partyId}
+          docId={revertBill.id}
+          docNumber={revertBill.purchaseNumber}
         />
       )}
     </div>

@@ -429,6 +429,26 @@ CREATE TABLE IF NOT EXISTS generated_bills (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
+-- 22. USER LOGIN LOGS
+CREATE TABLE IF NOT EXISTS login_logs (
+    id TEXT PRIMARY KEY,
+    user_id TEXT DEFAULT '',
+    user_name TEXT NOT NULL DEFAULT '',
+    user_email TEXT NOT NULL,
+    ip_address TEXT DEFAULT '',
+    location TEXT DEFAULT '',
+    city TEXT DEFAULT '',
+    region TEXT DEFAULT '',
+    country TEXT DEFAULT '',
+    browser TEXT DEFAULT '',
+    os TEXT DEFAULT '',
+    device_type TEXT DEFAULT 'Desktop',
+    user_agent TEXT DEFAULT '',
+    login_method TEXT DEFAULT 'Password + OTP',
+    logged_in_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
 -- ==============================================================================
 -- INDEXES FOR MAXIMUM SEARCH & REPORT SPEED
 -- ==============================================================================
@@ -449,6 +469,8 @@ CREATE INDEX IF NOT EXISTS idx_labour_tx_labour_id ON labour_transactions(labour
 CREATE INDEX IF NOT EXISTS idx_labour_tx_date ON labour_transactions(date);
 CREATE INDEX IF NOT EXISTS idx_generated_bills_date ON generated_bills(date);
 CREATE INDEX IF NOT EXISTS idx_generated_bills_number ON generated_bills(bill_number);
+CREATE INDEX IF NOT EXISTS idx_login_logs_logged_in_at ON login_logs(logged_in_at DESC);
+CREATE INDEX IF NOT EXISTS idx_login_logs_email ON login_logs(user_email);
 
 -- ==============================================================================
 -- ROW LEVEL SECURITY (RLS) - ADMIN ACCESS & CLEAN DELETION
@@ -476,6 +498,7 @@ ALTER TABLE machinery_costs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE labours ENABLE ROW LEVEL SECURITY;
 ALTER TABLE labour_transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE generated_bills ENABLE ROW LEVEL SECURITY;
+ALTER TABLE login_logs ENABLE ROW LEVEL SECURITY;
 
 -- Allow full read, insert, update, and hard delete access for authenticated / service operations
 DO $$ 
@@ -520,5 +543,11 @@ END $$;
 DO $$
 BEGIN
     ALTER PUBLICATION supabase_realtime ADD TABLE generated_bills;
+EXCEPTION WHEN OTHERS THEN NULL;
+END $$;
+
+DO $$
+BEGIN
+    ALTER PUBLICATION supabase_realtime ADD TABLE login_logs;
 EXCEPTION WHEN OTHERS THEN NULL;
 END $$;

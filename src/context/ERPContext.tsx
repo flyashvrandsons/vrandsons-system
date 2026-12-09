@@ -282,6 +282,7 @@ function loadInitialState(): ERPState {
           machines: Array.isArray(parsed.machines) ? parsed.machines : [],
           machineryCosts: Array.isArray(parsed.machineryCosts) ? parsed.machineryCosts : [],
           generatedBills: Array.isArray(parsed.generatedBills) ? parsed.generatedBills : [],
+          loginLogs: Array.isArray(parsed.loginLogs) ? parsed.loginLogs : [],
         };
       }
     }
@@ -420,6 +421,11 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 ? remote.partial.generatedBills
                 : prev.generatedBills || [])
             : remote.partial.generatedBills || [],
+          loginLogs: remote.loginLogsTableMissing
+            ? (remote.partial.loginLogs && remote.partial.loginLogs.length > 0
+                ? remote.partial.loginLogs
+                : prev.loginLogs || [])
+            : remote.partial.loginLogs || [],
           settings: mergedSettings,
         };
         try {
@@ -474,6 +480,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         labours: remote.labourTablesMissing ? [] : remote.partial.labours || [],
         labourTransactions: remote.labourTablesMissing ? [] : remote.partial.labourTransactions || [],
         generatedBills: remote.partial.generatedBills || [],
+        loginLogs: remote.partial.loginLogs || [],
         settings: remote.partial.settings
           ? { ...prev.settings, ...remote.partial.settings }
           : prev.settings,
@@ -1123,35 +1130,64 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteInwardAndPurchase = (inwardId: string): boolean => {
     const existing = state.inwardTransactions.find((i) => i.id === inwardId);
-    const existingBill = state.purchaseBills.find((b) => b.inwardTransactionId === inwardId);
-    if (!existing || !existingBill) return false;
+    const existingBill = state.purchaseBills.find(
+      (b) => b.inwardTransactionId === inwardId || b.id === inwardId
+    );
+    if (!existing && !existingBill) return false;
 
-    const stock = getRawMaterialStock(state, existing.rawMaterialId);
-    if ((stock?.availableStockKg ?? 0) - existing.normalizedKg < -0.001) {
-      addToast({
-        type: 'error',
-        title: 'Cannot delete inward entry',
-        description: 'Deleting this inward entry would result in negative raw material stock.',
-      });
-      return false;
-    }
+    const targetInwardId = existing?.id || existingBill?.inwardTransactionId || inwardId;
+    const billIdToDelete = existingBill?.id || null;
 
-    const fin = getPurchaseBillFinancials(state, existingBill);
-    if (fin.explicitSettledAmount > 0.01) {
-      addToast({
-        type: 'error',
-        title: 'Linked payments exist',
-        description: 'Delete or unallocate supplier payments / debit notes linked to this purchase bill first.',
-      });
-      return false;
-    }
+    // Clean up any payment allocations / note links referencing the deleted bill
+    const updatedSupplierPayments: SupplierPayment[] = [];
+    const nextSupplierPayments = state.supplierPayments.map((p) => {
+      if (!billIdToDelete || !(p.allocations || []).some((a) => a.purchaseBillId === billIdToDelete)) {
+        return p;
+      }
+      const nextAllocs = p.allocations.filter((a) => a.purchaseBillId !== billIdToDelete);
+      const allocSum = round2(nextAllocs.reduce((s, a) => s + a.amount, 0));
+      const updated: SupplierPayment = {
+        ...p,
+        allocations: nextAllocs,
+        isAdvance: nextAllocs.length === 0 || p.amount - allocSum > 0.01,
+      };
+      updatedSupplierPayments.push(updated);
+      return updated;
+    });
+
+    const nextAdjustments = state.adjustments.map((a) =>
+      billIdToDelete && a.referenceType === 'Purchase Bill' && a.referenceId === billIdToDelete
+        ? { ...a, referenceType: 'General' as const, referenceId: null }
+        : a
+    );
 
     setState((prev) => ({
       ...prev,
-      inwardTransactions: prev.inwardTransactions.filter((i) => i.id !== inwardId),
-      purchaseBills: prev.purchaseBills.filter((b) => b.id !== existingBill.id),
+      inwardTransactions: prev.inwardTransactions.filter((i) => i.id !== targetInwardId),
+      purchaseBills: billIdToDelete
+        ? prev.purchaseBills.filter((b) => b.id !== billIdToDelete)
+        : prev.purchaseBills,
+      supplierPayments: nextSupplierPayments,
+      adjustments: nextAdjustments,
     }));
-    void trackWrite(deleteRecordFromSupabase('inward_transactions', inwardId));
+
+    void trackWrite(
+      (async () => {
+        for (const pay of updatedSupplierPayments) {
+          await upsertSupplierPaymentInSupabase(pay);
+        }
+        const okBill = billIdToDelete
+          ? await deleteRecordFromSupabase('purchase_bills', billIdToDelete)
+          : true;
+        const okInw = existing
+          ? await deleteRecordFromSupabase('inward_transactions', targetInwardId)
+          : true;
+        if ((!okBill || !okInw) && isSupabaseConfigured) {
+          void refreshFromDatabase(false);
+        }
+        return okBill && okInw;
+      })()
+    );
     addToast({ type: 'success', title: 'Inward & Purchase Bill deleted' });
     return true;
   };
@@ -1297,20 +1333,13 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const deleteProduction = (id: string): boolean => {
     const existing = state.productionTransactions.find((p) => p.id === id);
     if (!existing) return false;
-    const prodStock = getProductStock(state, existing.productId);
-    if ((prodStock?.availableStock ?? 0) - existing.netGoodBricks < 0) {
-      addToast({
-        type: 'error',
-        title: 'Cannot delete production batch',
-        description: 'Bricks from this batch have already been dispatched.',
-      });
-      return false;
-    }
     setState((prev) => ({
       ...prev,
       productionTransactions: prev.productionTransactions.filter((p) => p.id !== id),
     }));
-    void trackWrite(deleteRecordFromSupabase('production_transactions', id));
+    void trackWrite(deleteRecordFromSupabase('production_transactions', id)).then((ok) => {
+      if (!ok && isSupabaseConfigured) void refreshFromDatabase(false);
+    });
     addToast({ type: 'success', title: 'Production entry deleted' });
     return true;
   };
@@ -1584,25 +1613,65 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteOutwardAndInvoice = (outwardId: string): boolean => {
-    const existingInv = state.salesInvoices.find((i) => i.outwardTransactionId === outwardId);
-    if (!existingInv) return false;
+    const existingOut = state.outwardTransactions.find((o) => o.id === outwardId);
+    const existingInv = state.salesInvoices.find(
+      (i) => i.outwardTransactionId === outwardId || i.id === outwardId
+    );
+    if (!existingOut && !existingInv) return false;
 
-    const fin = getSalesInvoiceFinancials(state, existingInv);
-    if (fin.explicitSettledAmount > 0.01) {
-      addToast({
-        type: 'error',
-        title: 'Linked receipts exist',
-        description: 'Delete or unallocate customer payments / credit notes linked to this invoice first.',
-      });
-      return false;
-    }
+    const targetOutwardId = existingOut?.id || existingInv?.outwardTransactionId || outwardId;
+    const invIdToDelete = existingInv?.id || null;
+
+    // Clean up any receipt allocations / note links referencing the deleted invoice
+    const updatedCustomerPayments: CustomerPayment[] = [];
+    const nextCustomerPayments = state.customerPayments.map((p) => {
+      if (!invIdToDelete || !(p.allocations || []).some((a) => a.invoiceId === invIdToDelete)) {
+        return p;
+      }
+      const nextAllocs = p.allocations.filter((a) => a.invoiceId !== invIdToDelete);
+      const allocSum = round2(nextAllocs.reduce((s, a) => s + a.amount, 0));
+      const updated: CustomerPayment = {
+        ...p,
+        allocations: nextAllocs,
+        isAdvance: nextAllocs.length === 0 || p.amount - allocSum > 0.01,
+      };
+      updatedCustomerPayments.push(updated);
+      return updated;
+    });
+
+    const nextAdjustments = state.adjustments.map((a) =>
+      invIdToDelete && a.referenceType === 'Sales Invoice' && a.referenceId === invIdToDelete
+        ? { ...a, referenceType: 'General' as const, referenceId: null }
+        : a
+    );
 
     setState((prev) => ({
       ...prev,
-      outwardTransactions: prev.outwardTransactions.filter((o) => o.id !== outwardId),
-      salesInvoices: prev.salesInvoices.filter((i) => i.id !== existingInv.id),
+      outwardTransactions: prev.outwardTransactions.filter((o) => o.id !== targetOutwardId),
+      salesInvoices: invIdToDelete
+        ? prev.salesInvoices.filter((i) => i.id !== invIdToDelete)
+        : prev.salesInvoices,
+      customerPayments: nextCustomerPayments,
+      adjustments: nextAdjustments,
     }));
-    void trackWrite(deleteRecordFromSupabase('outward_transactions', outwardId));
+
+    void trackWrite(
+      (async () => {
+        for (const pay of updatedCustomerPayments) {
+          await upsertCustomerPaymentInSupabase(pay);
+        }
+        const okInv = invIdToDelete
+          ? await deleteRecordFromSupabase('sales_invoices', invIdToDelete)
+          : true;
+        const okOut = existingOut
+          ? await deleteRecordFromSupabase('outward_transactions', targetOutwardId)
+          : true;
+        if ((!okInv || !okOut) && isSupabaseConfigured) {
+          void refreshFromDatabase(false);
+        }
+        return okInv && okOut;
+      })()
+    );
     addToast({ type: 'success', title: 'Outward & Sales Invoice deleted' });
     return true;
   };
@@ -1677,7 +1746,9 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       customerPayments: prev.customerPayments.filter((p) => p.id !== id),
     }));
-    void trackWrite(deleteRecordFromSupabase('customer_payments', id));
+    void trackWrite(deleteRecordFromSupabase('customer_payments', id)).then((ok) => {
+      if (!ok && isSupabaseConfigured) void refreshFromDatabase(false);
+    });
     addToast({ type: 'success', title: 'Customer receipt deleted & balances recalculated' });
   };
 
@@ -1750,7 +1821,9 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       supplierPayments: prev.supplierPayments.filter((p) => p.id !== id),
     }));
-    void trackWrite(deleteRecordFromSupabase('supplier_payments', id));
+    void trackWrite(deleteRecordFromSupabase('supplier_payments', id)).then((ok) => {
+      if (!ok && isSupabaseConfigured) void refreshFromDatabase(false);
+    });
     addToast({ type: 'success', title: 'Supplier payment deleted & balances recalculated' });
   };
 

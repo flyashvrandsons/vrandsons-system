@@ -1945,6 +1945,7 @@ export function createDemoERPState(): ERPState {
     labours: [],
     labourTransactions: [],
     generatedBills: [],
+    loginLogs: [],
     stockAdjustments: [],
     settings: DEFAULT_SETTINGS,
   };
@@ -1972,6 +1973,7 @@ export function createEmptyERPState(): ERPState {
     labours: [],
     labourTransactions: [],
     generatedBills: [],
+    loginLogs: [],
     stockAdjustments: [],
     settings: DEFAULT_SETTINGS,
   };

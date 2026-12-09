@@ -440,8 +440,27 @@ export interface ERPState {
   labours: Labour[];
   labourTransactions: LabourTransaction[];
   generatedBills: GeneratedBill[];
+  loginLogs: LoginLog[];
   stockAdjustments: StockAdjustment[];
   settings: BusinessSettings;
+}
+
+export interface LoginLog {
+  id: string;
+  userId?: string;
+  userName: string;
+  userEmail: string;
+  ipAddress: string;
+  location: string;
+  city?: string;
+  region?: string;
+  country?: string;
+  browser: string;
+  os: string;
+  deviceType: string;
+  userAgent: string;
+  loginMethod: string;
+  loggedInAt: string; // ISO timestamp
 }
 
 export type GeneratedBillType = 'TAX INVOICE' | 'RETAIL INVOICE' | 'OTHER INVOICE';

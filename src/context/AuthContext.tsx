@@ -9,6 +9,7 @@ import {
   supabase,
 } from '../lib/supabase';
 import { isAuthorizedLoginEmail } from '../config/allowedUsers';
+import { recordLoginEventInDb } from '../utils/loginTracker';
 
 export type AuthFlow = 'signin' | 'signup' | 'recovery';
 export type SupabaseOtpType = 'email' | 'signup' | 'recovery';
@@ -106,6 +107,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.sessionStorage.removeItem('ankur_erp_otp_pending');
       setPendingOtp(null);
       setOtpVerified(true);
+      void recordLoginEventInDb({ user: nextSession.user, loginMethod: 'Email Link' });
       if (window.location.hash || window.location.search.includes('code=')) {
         window.history.replaceState({}, document.title, window.location.pathname);
       }
@@ -401,6 +403,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setSession(data.session);
       setUser(data.session.user);
       setOtpVerified(true);
+      void recordLoginEventInDb({
+        user: data.session.user,
+        loginMethod: pendingOtp.flow === 'recovery' ? 'Password Reset + OTP' : 'Password + OTP',
+      });
       setPendingOtp(null);
 
       return { ok: true };

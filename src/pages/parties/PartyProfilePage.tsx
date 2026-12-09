@@ -16,6 +16,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   FileText,
+  RotateCcw,
 } from 'lucide-react';
 import { useERP } from '../../context/ERPContext';
 import {
@@ -63,7 +64,16 @@ interface UnifiedTxnRow {
 export const PartyProfilePage: React.FC = () => {
   const { partyId } = useParams<{ partyId: string }>();
   const navigate = useNavigate();
-  const { state, addAddress, updateAddress, deleteAddress, setDefaultAddress, requestConfirm } = useERP();
+  const {
+    state,
+    addAddress,
+    updateAddress,
+    deleteAddress,
+    setDefaultAddress,
+    deleteCustomerPayment,
+    deleteSupplierPayment,
+    requestConfirm,
+  } = useERP();
 
   const party = state.parties.find((p) => p.id === partyId);
   const company = state.companies.find((c) => c.id === party?.companyId);
@@ -352,6 +362,39 @@ export const PartyProfilePage: React.FC = () => {
           <p>{r.vehicleNumber}</p>
         </div>
       ),
+    },
+    {
+      key: 'actions',
+      header: 'Action',
+      align: 'right',
+      exportValue: () => '',
+      render: (r) => {
+        const isCustPay = r.id.startsWith('cp_');
+        const isSuppPay = r.id.startsWith('sp_');
+        if (!isCustPay && !isSuppPay) return null;
+        const payId = r.id.slice(3);
+        return (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              requestConfirm({
+                title: `Revert ${r.txnNumber}?`,
+                message: `Revert ${formatINR(r.totalAmount)} paid on ${formatDate(r.date)}? Balances will revert to pending.`,
+                confirmLabel: 'Revert Payment',
+                danger: true,
+                onConfirm: () =>
+                  isCustPay ? deleteCustomerPayment(payId) : deleteSupplierPayment(payId),
+              });
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 transition-colors"
+            title="Revert Payment"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Revert
+          </button>
+        );
+      },
     },
   ];
 

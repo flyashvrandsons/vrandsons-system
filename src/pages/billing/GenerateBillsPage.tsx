@@ -1,7 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Check,
-  Copy,
   Edit3,
   FilePlus2,
   Plus,
@@ -17,41 +15,6 @@ import { Column, DataTable } from '../../components/ui/DataTable';
 import { GeneratedBill, GeneratedBillGstType, GeneratedBillItem, GeneratedBillType } from '../../types/erp';
 import { generateId, formatDate, formatINR, formatNumber, getTodayISO } from '../../utils/format';
 import { round2 } from '../../utils/calculations';
-import { isSupabaseConfigured } from '../../lib/supabase';
-
-const GENERATED_BILLS_SQL = `-- Run once in Supabase SQL Editor
-CREATE TABLE IF NOT EXISTS generated_bills (
-    id TEXT PRIMARY KEY,
-    bill_number TEXT NOT NULL,
-    bill_type TEXT NOT NULL DEFAULT 'TAX INVOICE' CHECK (bill_type IN ('TAX INVOICE', 'RETAIL INVOICE', 'OTHER INVOICE')),
-    date DATE NOT NULL,
-    buyer_name TEXT NOT NULL DEFAULT '',
-    bill_name TEXT DEFAULT '',
-    address TEXT DEFAULT '',
-    gst_number TEXT DEFAULT '',
-    contact_no TEXT DEFAULT '',
-    delivery_address TEXT DEFAULT '',
-    gst_type TEXT NOT NULL DEFAULT 'IN-STATE' CHECK (gst_type IN ('IN-STATE', 'OUT-STATE', 'NONE')),
-    items JSONB NOT NULL DEFAULT '[]'::jsonb,
-    total_quantity NUMERIC NOT NULL DEFAULT 0,
-    subtotal NUMERIC NOT NULL DEFAULT 0,
-    cgst_percent NUMERIC NOT NULL DEFAULT 0,
-    cgst_amount NUMERIC NOT NULL DEFAULT 0,
-    sgst_percent NUMERIC NOT NULL DEFAULT 0,
-    sgst_amount NUMERIC NOT NULL DEFAULT 0,
-    igst_percent NUMERIC NOT NULL DEFAULT 0,
-    igst_amount NUMERIC NOT NULL DEFAULT 0,
-    round_off NUMERIC NOT NULL DEFAULT 0,
-    grand_total NUMERIC NOT NULL DEFAULT 0,
-    bank_branch TEXT DEFAULT '',
-    cheque_no TEXT DEFAULT '',
-    cheque_date TEXT DEFAULT '',
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
-);
-ALTER TABLE generated_bills ADD COLUMN IF NOT EXISTS round_off NUMERIC NOT NULL DEFAULT 0;
-ALTER TABLE generated_bills ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "Public full access policy" ON generated_bills;
-CREATE POLICY "Public full access policy" ON generated_bills FOR ALL USING (true) WITH CHECK (true);`;
 
 function getNextBillNumber(bills: GeneratedBill[]): string {
   let max = 0;
@@ -71,7 +34,6 @@ const GST_TYPE_OPTIONS: GeneratedBillGstType[] = ['IN-STATE', 'OUT-STATE', 'NONE
 export const GenerateBillsPage: React.FC = () => {
   const {
     state,
-    generatedBillsSchemaReady,
     addGeneratedBill,
     updateGeneratedBill,
     deleteGeneratedBill,
@@ -115,7 +77,6 @@ export const GenerateBillsPage: React.FC = () => {
   // UI state
   const [billTypeFilter, setBillTypeFilter] = useState<'ALL' | GeneratedBillType>('ALL');
   const [printBill, setPrintBill] = useState<GeneratedBill | null>(null);
-  const [copiedSql, setCopiedSql] = useState<boolean>(false);
 
   const draftItemTotal = round2((Number(draftQty) || 0) * (Number(draftRate) || 0));
 
@@ -582,13 +543,6 @@ export const GenerateBillsPage: React.FC = () => {
     },
   ];
 
-  const handleCopySql = () => {
-    navigator.clipboard.writeText(GENERATED_BILLS_SQL);
-    setCopiedSql(true);
-    setTimeout(() => setCopiedSql(false), 2000);
-    addToast({ type: 'info', title: 'SQL copied', description: 'Paste & Run in Supabase SQL Editor.' });
-  };
-
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -615,30 +569,6 @@ export const GenerateBillsPage: React.FC = () => {
           New Bill
         </button>
       </div>
-
-      {/* Optional SQL Banner if generated_bills table is not yet in Supabase */}
-      {isSupabaseConfigured && !generatedBillsSchemaReady && (
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="text-xs text-amber-900 space-y-0.5">
-            <p className="font-bold">Cloud Table Setup Recommended (generated_bills)</p>
-            <p className="text-amber-800">
-              Bills work and save in this browser right now. Run{' '}
-              <code className="font-mono bg-amber-100 px-1.5 py-0.5 rounded">
-                supabase_generated_bills_migration.sql
-              </code>{' '}
-              in Supabase SQL Editor to sync Generated Bills across devices.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleCopySql}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 shrink-0 self-start sm:self-auto"
-          >
-            {copiedSql ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            {copiedSql ? 'Copied SQL' : 'Copy Migration SQL'}
-          </button>
-        </div>
-      )}
 
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1177,15 +1107,16 @@ export const GenerateBillsPage: React.FC = () => {
               Print Preview
             </button>
 
-            <button
-              type="button"
-              disabled={!editingBillId}
-              onClick={handleDeleteCurrent}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-sm font-semibold hover:bg-rose-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-            >
-              <Trash2 className="w-4 h-4" />
-              Delete
-            </button>
+            {editingBillId && (
+              <button
+                type="button"
+                onClick={handleDeleteCurrent}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-sm font-semibold hover:bg-rose-100 transition-colors"
+              >
+                <Trash2 className="w-4 h-4" />
+                Delete
+              </button>
+            )}
 
             <button
               type="button"

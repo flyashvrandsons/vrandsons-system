@@ -27,10 +27,12 @@ import {
   GeneratedBillType,
   GeneratedBillGstType,
   GeneratedBillItem,
+  LoginLog,
   PaymentMode,
   StockAdjustment,
   BusinessSettings,
 } from '../types/erp';
+import { readLocalLoginLogs } from '../utils/loginTracker';
 
 const GENERATED_BILLS_FALLBACK_KEY = 'vr_erp_generated_bills_v1';
 
@@ -77,6 +79,7 @@ export interface RemoteLoadResult {
   machineryTablesMissing?: boolean;
   labourTablesMissing?: boolean;
   generatedBillsTableMissing?: boolean;
+  loginLogsTableMissing?: boolean;
 }
 
 function isMissingTableError(error: unknown): boolean {
@@ -143,6 +146,7 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
       laboursRes,
       labourTxRes,
       generatedBillsRes,
+      loginLogsRes,
     ] = await Promise.all([
       supabase.from('companies').select('*'),
       supabase.from('parties').select('*'),
@@ -166,6 +170,7 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
       supabase.from('labours').select('*'),
       supabase.from('labour_transactions').select('*'),
       supabase.from('generated_bills').select('*'),
+      supabase.from('login_logs').select('*').order('logged_in_at', { ascending: false }).limit(500),
     ]);
 
     const machineryTablesMissing = Boolean(
@@ -192,6 +197,12 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
     const generatedBillsHardErr =
       !isMissingTableError(generatedBillsRes.error) ? generatedBillsRes.error : null;
 
+    const loginLogsTableMissing = Boolean(
+      loginLogsRes.error && isMissingTableError(loginLogsRes.error)
+    );
+    const loginLogsHardErr =
+      !isMissingTableError(loginLogsRes.error) ? loginLogsRes.error : null;
+
     const firstErr =
       companiesRes.error ||
       partiesRes.error ||
@@ -212,7 +223,8 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
       settingsRes.error ||
       machineryHardErr ||
       labourHardErr ||
-      generatedBillsHardErr;
+      generatedBillsHardErr ||
+      loginLogsHardErr;
 
     if (firstErr) {
       reportError('Load database state', firstErr);
@@ -695,6 +707,28 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
           }))
           .sort((a, b) => b.date.localeCompare(a.date));
 
+    const loginLogs: LoginLog[] = loginLogsTableMissing
+      ? readLocalLoginLogs()
+      : (loginLogsRes.data || [])
+          .map((ll: any) => ({
+            id: ll.id,
+            userId: ll.user_id || '',
+            userName: ll.user_name || '',
+            userEmail: ll.user_email || '',
+            ipAddress: ll.ip_address || '',
+            location: ll.location || '',
+            city: ll.city || '',
+            region: ll.region || '',
+            country: ll.country || '',
+            browser: ll.browser || '',
+            os: ll.os || '',
+            deviceType: ll.device_type || 'Desktop',
+            userAgent: ll.user_agent || '',
+            loginMethod: ll.login_method || 'Password + OTP',
+            loggedInAt: ll.logged_in_at || ll.created_at || '',
+          }))
+          .sort((a, b) => b.loggedInAt.localeCompare(a.loggedInAt));
+
     let settingsPatch: Partial<BusinessSettings> | undefined;
     if (settingsRes.data && settingsRes.data[0]) {
       const s = settingsRes.data[0];
@@ -791,6 +825,7 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
       machineryTablesMissing,
       labourTablesMissing,
       generatedBillsTableMissing,
+      loginLogsTableMissing,
       partial: {
         companies,
         parties,
@@ -812,6 +847,7 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
         labours,
         labourTransactions,
         generatedBills,
+        loginLogs,
         stockAdjustments,
         ...(settingsPatch ? { settings: settingsPatch as BusinessSettings } : {}),
       },
@@ -1739,10 +1775,25 @@ export function deleteRecordFromSupabase(tableName: string, id: string): Promise
   if (!isSupabaseConfigured) return Promise.resolve(true);
   return queueDbWrite(async () => {
     try {
-      const { error } = await supabase.from(tableName).delete().eq('id', id);
+      const { data, error } = await supabase.from(tableName).delete().eq('id', id).select('id');
       if (error) {
         reportError(`Delete from ${tableName}`, error);
         return false;
+      }
+      if (!data || data.length === 0) {
+        // Verify whether row was absent vs blocked silently by an RLS policy
+        const { data: remaining, error: checkErr } = await supabase
+          .from(tableName)
+          .select('id')
+          .eq('id', id)
+          .maybeSingle();
+        if (!checkErr && remaining) {
+          reportError(
+            `Delete from ${tableName}`,
+            new Error(`Database policy blocked deleting record ${id} from ${tableName}.`)
+          );
+          return false;
+        }
       }
       return true;
     } catch (err) {

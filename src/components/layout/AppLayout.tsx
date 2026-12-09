@@ -28,6 +28,7 @@ import {
   RefreshCw,
   LogOut,
   HardHat,
+  ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useERP, DbSyncStatus } from '../../context/ERPContext';
@@ -133,6 +134,7 @@ const NAV_GROUPS: NavGroup[] = [
   { id: 'machinery', label: 'Machinery Cost', icon: <Wrench className="w-4 h-4" />, to: '/machinery' },
   { id: 'labour', label: 'Labour Management', icon: <HardHat className="w-4 h-4" />, to: '/labour' },
   { id: 'generate-bills', label: 'Generate Bills', icon: <FileText className="w-4 h-4" />, to: '/generate-bills' },
+  { id: 'login-logs', label: 'Login Logs', icon: <ShieldCheck className="w-4 h-4" />, to: '/login-logs' },
   { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" />, to: '/settings' },
 ];
 

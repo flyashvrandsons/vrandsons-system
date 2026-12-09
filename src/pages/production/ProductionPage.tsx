@@ -306,7 +306,7 @@ export const ProductionPage: React.FC = () => {
           />
         </div>
         <div className="p-2.5 rounded-xl bg-[#00254f] text-white">
-          <p className="text-[10px] uppercase text-slate-300">Total Manufactured (Patla × 100)</p>
+          <p className="text-[10px] uppercase text-slate-300">Total Manufactured</p>
           <p className="text-lg font-extrabold text-emerald-400 tabular-nums">
             {formatNumber(totalManufactured)} {selectedProduct?.unit || 'PCS'}
           </p>

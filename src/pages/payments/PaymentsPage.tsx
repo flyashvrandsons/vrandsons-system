@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Wallet, Plus, Trash2, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
+import { Wallet, Plus, ArrowDownLeft, ArrowUpRight, RotateCcw } from 'lucide-react';
 import { useERP } from '../../context/ERPContext';
 import { formatDate, formatINR } from '../../utils/format';
 import { DataTable, Column } from '../../components/ui/DataTable';
@@ -206,9 +206,9 @@ export const PaymentsPage: React.FC<PaymentsPageProps> = ({ mode }) => {
         <button
           onClick={() =>
             requestConfirm({
-              title: 'Delete Payment Record',
-              message: `Delete ${r.number} (${formatINR(r.amount)})? Invoice/Bill and Party balances will be recalculated.`,
-              confirmLabel: 'Delete',
+              title: 'Revert Payment Record',
+              message: `Revert ${r.number} (${formatINR(r.amount)})? Invoice/Bill and Party balances will revert to pending.`,
+              confirmLabel: 'Revert Payment',
               danger: true,
               onConfirm: () =>
                 r.direction === 'CustomerReceipt'
@@ -216,9 +216,11 @@ export const PaymentsPage: React.FC<PaymentsPageProps> = ({ mode }) => {
                   : deleteSupplierPayment(r.id),
             })
           }
-          className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50"
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 transition-colors"
+          title="Revert Payment"
         >
-          <Trash2 className="w-4 h-4" />
+          <RotateCcw className="w-3.5 h-3.5" />
+          Revert
         </button>
       ),
     },

@@ -20,23 +20,16 @@ import {
   ResponsiveContainer,
   BarChart,
   Bar,
-  AreaChart,
-  Area,
   XAxis,
   YAxis,
   CartesianGrid,
   Tooltip,
   Legend,
-  PieChart,
-  Pie,
-  Cell,
 } from 'recharts';
 import { useERP } from '../context/ERPContext';
 import { getDashboardMetrics, getPartyFinancialSummary } from '../utils/calculations';
 import { exportToCSV, formatDate, formatINR, formatNumber, formatWeight, getTodayISO } from '../utils/format';
 import { StatCard } from '../components/ui/StatCard';
-
-const CHART_COLORS = ['#00254f', '#fe7702', '#10b981', '#1b4f8c', '#64748b', '#ef4444'];
 
 export const DashboardPage: React.FC = () => {
   const { state } = useERP();
@@ -117,15 +110,6 @@ export const DashboardPage: React.FC = () => {
       })
       .filter((d) => d.Receivable > 0 || d.Payable > 0);
   }, [state]);
-
-  // Vehicle expenses by category
-  const vehicleExpByCat = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const e of state.vehicleExpenses) {
-      map.set(e.category, (map.get(e.category) || 0) + e.amount);
-    }
-    return Array.from(map.entries()).map(([name, value]) => ({ name, value }));
-  }, [state.vehicleExpenses]);
 
   const netPositive = metrics.netOutstandingPosition >= 0;
 
@@ -334,7 +318,7 @@ export const DashboardPage: React.FC = () => {
         />
       </div>
 
-      {/* 8 Charts Grid */}
+      {/* 6 Charts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Chart 1: Raw Material Inward */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
@@ -352,25 +336,9 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Chart 2: Raw Material Consumption */}
+        {/* Chart 2: Brick Production */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
-          <h3 className="text-sm font-bold text-slate-900 mb-3">2. Raw Material Consumption (TON)</h3>
-          <div className="h-56">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={monthlySeries}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Area type="monotone" dataKey="consumedTon" name="Consumed (TON)" stroke="#fe7702" fill="#ffedd5" strokeWidth={2} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Chart 3: Brick Production */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
-          <h3 className="text-sm font-bold text-slate-900 mb-3">3. Brick Production (Net Good PCS)</h3>
+          <h3 className="text-sm font-bold text-slate-900 mb-3">2. Brick Production (Net Good PCS)</h3>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={monthlySeries}>
@@ -384,9 +352,9 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Chart 4: Brick Dispatch */}
+        {/* Chart 3: Brick Dispatch */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
-          <h3 className="text-sm font-bold text-slate-900 mb-3">4. Brick Dispatch (Outward PCS)</h3>
+          <h3 className="text-sm font-bold text-slate-900 mb-3">3. Brick Dispatch (Outward PCS)</h3>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={monthlySeries}>
@@ -400,9 +368,9 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Chart 5: Purchase vs Sales */}
+        {/* Chart 4: Purchase vs Sales */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
-          <h3 className="text-sm font-bold text-slate-900 mb-3">5. Purchase vs Sales (INR)</h3>
+          <h3 className="text-sm font-bold text-slate-900 mb-3">4. Purchase vs Sales (INR)</h3>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={monthlySeries}>
@@ -418,9 +386,9 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Chart 6: Payments Received vs Payments Made */}
+        {/* Chart 5: Payments Received vs Payments Made */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
-          <h3 className="text-sm font-bold text-slate-900 mb-3">6. Payments Received vs Payments Made (INR)</h3>
+          <h3 className="text-sm font-bold text-slate-900 mb-3">5. Payments Received vs Payments Made (INR)</h3>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={monthlySeries}>
@@ -436,9 +404,9 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Chart 7: Receivables vs Payables */}
+        {/* Chart 6: Receivables vs Payables */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
-          <h3 className="text-sm font-bold text-slate-900 mb-3">7. Party-wise Receivables vs Payables</h3>
+          <h3 className="text-sm font-bold text-slate-900 mb-3">6. Party-wise Receivables vs Payables</h3>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={recVsPayData}>
@@ -450,24 +418,6 @@ export const DashboardPage: React.FC = () => {
                 <Bar dataKey="Receivable" fill="#10b981" radius={[6, 6, 0, 0]} />
                 <Bar dataKey="Payable" fill="#ef4444" radius={[6, 6, 0, 0]} />
               </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Chart 8: Vehicle Expenses */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
-          <h3 className="text-sm font-bold text-slate-900 mb-3">8. Vehicle Expenses Breakdown</h3>
-          <div className="h-56">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie data={vehicleExpByCat} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={78} label>
-                  {vehicleExpByCat.map((_, idx) => (
-                    <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip formatter={(v: number) => formatINR(v)} />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
-              </PieChart>
             </ResponsiveContainer>
           </div>
         </div>

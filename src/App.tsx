@@ -26,6 +26,7 @@ import { VehicleLedgerPage } from './pages/vehicles/VehicleLedgerPage';
 import { MachineryCostPage } from './pages/machinery/MachineryCostPage';
 import { LabourManagementPage } from './pages/labour/LabourManagementPage';
 import { GenerateBillsPage } from './pages/billing/GenerateBillsPage';
+import { LoginLogsPage } from './pages/security/LoginLogsPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
 
 const AuthGate: React.FC = () => {
@@ -120,6 +121,9 @@ const AuthGate: React.FC = () => {
 
             {/* Generate Bills */}
             <Route path="/generate-bills" element={<GenerateBillsPage />} />
+
+            {/* Login Logs */}
+            <Route path="/login-logs" element={<LoginLogsPage />} />
 
             {/* Settings */}
             <Route path="/reports" element={<Navigate to="/" replace />} />
