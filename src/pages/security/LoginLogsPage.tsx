@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Clock,
+  ExternalLink,
   Globe,
   Laptop,
   MapPin,
@@ -32,6 +33,24 @@ function formatLoginDateTime(iso: string): { date: string; time: string } {
     hour12: true,
   });
   return { date: `${dd}/${mm}/${yyyy}`, time };
+}
+
+function getLogCoords(log: LoginLog): { lat: number; lng: number } | null {
+  if (
+    log.latitude !== undefined &&
+    log.latitude !== null &&
+    log.longitude !== undefined &&
+    log.longitude !== null &&
+    !Number.isNaN(Number(log.latitude)) &&
+    !Number.isNaN(Number(log.longitude))
+  ) {
+    return { lat: Number(log.latitude), lng: Number(log.longitude) };
+  }
+  const m = String(log.location || '').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (m) {
+    return { lat: Number(m[1]), lng: Number(m[2]) };
+  }
+  return null;
 }
 
 export const LoginLogsPage: React.FC = () => {
@@ -130,19 +149,50 @@ export const LoginLogsPage: React.FC = () => {
       },
     },
     {
-      key: 'location',
-      header: 'Location (Kaha Se)',
-      sortValue: (r) => r.location,
-      exportValue: (r) => r.location || 'Unknown',
-      render: (r) => (
-        <div className="flex items-start gap-1.5 text-xs">
-          <MapPin className="w-3.5 h-3.5 text-[#fe7702] shrink-0 mt-0.5" />
-          <div>
-            <p className="font-medium text-slate-800">{r.location || 'Unknown Location'}</p>
-            {r.country && <p className="text-[11px] text-slate-400">{r.country}</p>}
+      key: 'coords',
+      header: 'Latitude & Longitude',
+      sortValue: (r) => {
+        const c = getLogCoords(r);
+        return c ? `${c.lat},${c.lng}` : r.location || '';
+      },
+      exportValue: (r) => {
+        const c = getLogCoords(r);
+        if (c) return `Lat: ${c.lat.toFixed(6)}, Lng: ${c.lng.toFixed(6)}`;
+        return r.location === 'Permission Denied' ? 'Permission Denied' : 'Not shared';
+      },
+      render: (r) => {
+        const coords = getLogCoords(r);
+        if (!coords) {
+          const denied = r.location === 'Permission Denied' || r.location === 'Timeout' || r.location === 'Unsupported';
+          return (
+            <span className="inline-flex items-center gap-1 text-xs text-slate-400">
+              <MapPin className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+              {denied ? r.location : 'Not shared'}
+            </span>
+          );
+        }
+        const mapsUrl = `https://www.google.com/maps?q=${coords.lat},${coords.lng}`;
+        return (
+          <div className="text-xs space-y-0.5">
+            <div className="font-mono text-[11px] font-semibold text-slate-800">
+              <span>Lat: {coords.lat.toFixed(6)}</span>
+              <span className="mx-1.5 text-slate-300">|</span>
+              <span>Lng: {coords.lng.toFixed(6)}</span>
+            </div>
+            <a
+              href={mapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:underline"
+            >
+              <MapPin className="w-3 h-3 text-[#fe7702]" />
+              Open Map
+              <ExternalLink className="w-2.5 h-2.5" />
+            </a>
           </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: 'ip',
@@ -207,7 +257,7 @@ export const LoginLogsPage: React.FC = () => {
           <div>
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Login Logs</h1>
             <p className="text-sm text-slate-500">
-              Complete security audit trail of every portal sign-in: who logged in, time, location, IP address &amp; browser.
+              Complete security audit trail of every portal sign-in: user, date &amp; time, GPS coordinates, IP address &amp; browser.
             </p>
           </div>
         </div>
@@ -274,7 +324,7 @@ export const LoginLogsPage: React.FC = () => {
           columns={columns}
           keyField={(r) => r.id}
           dateAccessor={(r) => r.loggedInAt.slice(0, 10)}
-          searchPlaceholder="Search user, email, location, IP address, browser..."
+          searchPlaceholder="Search user, email, coordinates, IP address, browser..."
           searchFilter={(r, q) => {
             const term = q.toLowerCase();
             return (

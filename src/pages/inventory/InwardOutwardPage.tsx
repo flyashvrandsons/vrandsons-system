@@ -689,6 +689,15 @@ export const InwardOutwardPage: React.FC = () => {
     });
   }, [state, movementFilter, itemTypeFilter]);
 
+  const getMovementPartyName = (r: StockMovementRow): string => {
+    const isIng = r.movementType === 'Raw Material Inward';
+    const txn = isIng
+      ? state.inwardTransactions.find((t) => t.id === r.sourceId || t.inwardNumber === r.referenceNumber)
+      : state.outwardTransactions.find((o) => o.id === r.sourceId || o.outwardNumber === r.referenceNumber);
+    if (!txn) return '—';
+    return state.parties.find((p) => p.id === txn.partyId)?.partyName || '—';
+  };
+
   // Exact columns matching user's screenshot
   const columns: Column<StockMovementRow>[] = [
     { key: 'date', header: 'DATE', sortValue: (r) => r.date, render: (r) => formatDate(r.date) },
@@ -723,6 +732,15 @@ export const InwardOutwardPage: React.FC = () => {
           )}
           {r.movementType}
         </span>
+      ),
+    },
+    {
+      key: 'party',
+      header: 'PARTY NAME',
+      sortValue: (r) => getMovementPartyName(r),
+      exportValue: (r) => getMovementPartyName(r),
+      render: (r) => (
+        <span className="font-semibold text-slate-900">{getMovementPartyName(r)}</span>
       ),
     },
     {
@@ -917,9 +935,10 @@ export const InwardOutwardPage: React.FC = () => {
         keyField={(r) => r.id}
         onRowClick={(r) => setSelectedDetailMovement(r)}
         dateAccessor={(r) => r.date}
-        searchPlaceholder="Search reference no., item, challan, remarks..."
+        searchPlaceholder="Search reference no., party, item, challan, remarks..."
         searchFilter={(r, q) =>
           r.referenceNumber.toLowerCase().includes(q) ||
+          getMovementPartyName(r).toLowerCase().includes(q) ||
           r.itemName.toLowerCase().includes(q) ||
           r.remarks.toLowerCase().includes(q)
         }

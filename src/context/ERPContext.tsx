@@ -805,8 +805,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const sgst = p.gstMode === 'CGST_SGST' ? round2(taxAmount - cgst) : 0;
     const igst = p.gstMode === 'IGST' ? taxAmount : 0;
     const exactTotal = round2(taxableAmount + taxAmount);
-    const finalAmount = Math.round(exactTotal);
-    const roundOff = round2(finalAmount - exactTotal);
+    const finalAmount = exactTotal;
+    const roundOff = 0;
     return { normalizedKg, subtotal, taxableAmount, taxAmount, cgst, sgst, igst, roundOff, finalAmount };
   };
 
@@ -1353,8 +1353,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const sgst = p.gstMode === 'CGST_SGST' ? round2(taxAmount - cgst) : 0;
     const igst = p.gstMode === 'IGST' ? taxAmount : 0;
     const exactTotal = round2(taxableAmount + taxAmount);
-    const finalAmount = Math.round(exactTotal);
-    const roundOff = round2(finalAmount - exactTotal);
+    const finalAmount = exactTotal;
+    const roundOff = 0;
     return { subtotal, taxableAmount, taxAmount, cgst, sgst, igst, roundOff, finalAmount };
   };
 

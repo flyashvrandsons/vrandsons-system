@@ -7,7 +7,7 @@ export function formatINR(amount: number, showDecimals = false): string {
     style: 'currency',
     currency: 'INR',
     minimumFractionDigits: showDecimals ? 2 : 0,
-    maximumFractionDigits: showDecimals ? 2 : 0,
+    maximumFractionDigits: 2,
   }).format(absVal);
   return safe < 0 ? `-${formatted}` : formatted;
 }

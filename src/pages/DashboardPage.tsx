@@ -12,7 +12,6 @@ import {
   Truck,
   Wrench,
   Plus,
-  Flame,
   Wallet,
   Download,
 } from 'lucide-react';
@@ -198,7 +197,7 @@ export const DashboardPage: React.FC = () => {
         </div>
       </div>
 
-      {/* 13 Summary Cards */}
+      {/* 12 Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
         <StatCard
           title="1. Raw Material Received"
@@ -209,15 +208,7 @@ export const DashboardPage: React.FC = () => {
           onClick={() => navigate('/inventory/inward')}
         />
         <StatCard
-          title="2. Raw Material Consumed"
-          value={formatWeight(metrics.totalRawMaterialConsumedKg)}
-          subtitle={`${state.productionTransactions.length} production runs`}
-          icon={<Flame className="w-5 h-5" />}
-          accent="amber"
-          onClick={() => navigate('/production/history')}
-        />
-        <StatCard
-          title="3. Bricks Manufactured"
+          title="2. Bricks Manufactured"
           value={`${formatNumber(metrics.totalBricksManufactured)} PCS`}
           subtitle="Net good bricks produced"
           icon={<Factory className="w-5 h-5" />}
@@ -225,7 +216,7 @@ export const DashboardPage: React.FC = () => {
           onClick={() => navigate('/production/history')}
         />
         <StatCard
-          title="4. Bricks Dispatched"
+          title="3. Bricks Dispatched"
           value={`${formatNumber(metrics.totalBricksDispatched)} PCS`}
           subtitle={`${state.outwardTransactions.length} outward deliveries`}
           icon={<Truck className="w-5 h-5" />}
@@ -233,7 +224,7 @@ export const DashboardPage: React.FC = () => {
           onClick={() => navigate('/inventory/outward')}
         />
         <StatCard
-          title="5. Available Bricks"
+          title="4. Available Bricks"
           value={`${formatNumber(metrics.availableFinishedBricks)} PCS`}
           subtitle="Across all brick types"
           icon={<Package className="w-5 h-5" />}
@@ -241,7 +232,7 @@ export const DashboardPage: React.FC = () => {
           onClick={() => navigate('/products')}
         />
         <StatCard
-          title="6. Total Purchase Amt"
+          title="5. Total Purchase Amt"
           value={formatINR(metrics.totalPurchaseAmount)}
           subtitle={`${state.purchaseBills.length} purchase records`}
           icon={<ShoppingCart className="w-5 h-5" />}
@@ -249,7 +240,7 @@ export const DashboardPage: React.FC = () => {
           onClick={() => navigate('/purchases')}
         />
         <StatCard
-          title="7. Total Sales Amt"
+          title="6. Total Sales Amt"
           value={formatINR(metrics.totalSalesAmount)}
           subtitle={`${state.salesInvoices.length} sales records`}
           icon={<Receipt className="w-5 h-5" />}
@@ -257,7 +248,7 @@ export const DashboardPage: React.FC = () => {
           onClick={() => navigate('/sales')}
         />
         <StatCard
-          title="8. Payments Received"
+          title="7. Payments Received"
           value={formatINR(metrics.paymentsReceived)}
           subtitle={`${state.customerPayments.length} customer receipts`}
           icon={<ArrowDownLeft className="w-5 h-5" />}
@@ -265,7 +256,7 @@ export const DashboardPage: React.FC = () => {
           onClick={() => navigate('/sales/payments')}
         />
         <StatCard
-          title="9. Payments Made"
+          title="8. Payments Made"
           value={formatINR(metrics.paymentsMade)}
           subtitle={`${state.supplierPayments.length} supplier payments`}
           icon={<ArrowUpRight className="w-5 h-5" />}
@@ -273,7 +264,7 @@ export const DashboardPage: React.FC = () => {
           onClick={() => navigate('/purchases/payments')}
         />
         <StatCard
-          title="10. Outstanding Receivables"
+          title="9. Outstanding Receivables"
           value={formatINR(metrics.outstandingReceivables)}
           subtitle="Customers owe us"
           icon={<Wallet className="w-5 h-5" />}
@@ -281,7 +272,7 @@ export const DashboardPage: React.FC = () => {
           onClick={() => navigate('/accounts/receivables')}
         />
         <StatCard
-          title="11. Outstanding Payables"
+          title="10. Outstanding Payables"
           value={formatINR(metrics.outstandingPayables)}
           subtitle="We owe suppliers"
           icon={<Wallet className="w-5 h-5" />}
@@ -289,7 +280,7 @@ export const DashboardPage: React.FC = () => {
           onClick={() => navigate('/accounts/payables')}
         />
         <StatCard
-          title="12. Net Outstanding Position"
+          title="11. Net Outstanding Position"
           value={
             netPositive
               ? `${formatINR(metrics.netOutstandingPosition)}`
@@ -301,15 +292,7 @@ export const DashboardPage: React.FC = () => {
           onClick={() => navigate('/accounts/net-balances')}
         />
         <StatCard
-          title="13. Vehicle Expenses"
-          value={formatINR(metrics.totalVehicleExpenses)}
-          subtitle={`${state.vehicleExpenses.length} fleet expense logs`}
-          icon={<Truck className="w-5 h-5" />}
-          accent="amber"
-          onClick={() => navigate('/vehicles/expenses')}
-        />
-        <StatCard
-          title="14. Machinery Cost"
+          title="12. Machinery Cost"
           value={formatINR(metrics.totalMachineryCost)}
           subtitle={`${(state.machines || []).length} machines • ${(state.machineryCosts || []).length} logs`}
           icon={<Wrench className="w-5 h-5" />}

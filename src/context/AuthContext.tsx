@@ -9,7 +9,7 @@ import {
   supabase,
 } from '../lib/supabase';
 import { isAuthorizedLoginEmail } from '../config/allowedUsers';
-import { recordLoginEventInDb } from '../utils/loginTracker';
+import { recordLoginEventInDb, requestBrowserCoordinates } from '../utils/loginTracker';
 
 export type AuthFlow = 'signin' | 'signup' | 'recovery';
 export type SupabaseOtpType = 'email' | 'signup' | 'recovery';
@@ -380,6 +380,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       }
 
+      // Request browser geolocation permission directly from user submit click gesture
+      const coordsPromise = requestBrowserCoordinates();
+
       const { data, error } = await supabase.auth.verifyOtp({
         email: pendingOtp.email,
         token,
@@ -406,6 +409,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       void recordLoginEventInDb({
         user: data.session.user,
         loginMethod: pendingOtp.flow === 'recovery' ? 'Password Reset + OTP' : 'Password + OTP',
+        coordsPromise,
       });
       setPendingOtp(null);
 

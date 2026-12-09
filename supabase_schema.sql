@@ -437,6 +437,8 @@ CREATE TABLE IF NOT EXISTS login_logs (
     user_email TEXT NOT NULL,
     ip_address TEXT DEFAULT '',
     location TEXT DEFAULT '',
+    latitude DOUBLE PRECISION,
+    longitude DOUBLE PRECISION,
     city TEXT DEFAULT '',
     region TEXT DEFAULT '',
     country TEXT DEFAULT '',

@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS login_logs (
     user_email TEXT NOT NULL,
     ip_address TEXT DEFAULT '',
     location TEXT DEFAULT '',
+    latitude DOUBLE PRECISION,
+    longitude DOUBLE PRECISION,
     city TEXT DEFAULT '',
     region TEXT DEFAULT '',
     country TEXT DEFAULT '',
@@ -21,6 +23,9 @@ CREATE TABLE IF NOT EXISTS login_logs (
     logged_in_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
+
+ALTER TABLE login_logs ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION;
+ALTER TABLE login_logs ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION;
 
 CREATE INDEX IF NOT EXISTS idx_login_logs_logged_in_at ON login_logs(logged_in_at DESC);
 CREATE INDEX IF NOT EXISTS idx_login_logs_email ON login_logs(user_email);

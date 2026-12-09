@@ -5,6 +5,12 @@ import { generateId } from './format';
 
 const LOGIN_LOGS_FALLBACK_KEY = 'vr_erp_login_logs_v1';
 
+export interface GeoCoordsResult {
+  latitude: number | null;
+  longitude: number | null;
+  statusLabel: string;
+}
+
 export function readLocalLoginLogs(): LoginLog[] {
   try {
     const raw = localStorage.getItem(LOGIN_LOGS_FALLBACK_KEY);
@@ -77,6 +83,63 @@ export function parseClientEnvironment(uaRaw?: string): {
   return { browser, os, deviceType, userAgent: ua };
 }
 
+export function requestBrowserCoordinates(timeoutMs = 10000): Promise<GeoCoordsResult> {
+  return new Promise((resolve) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      resolve({ latitude: null, longitude: null, statusLabel: 'Unsupported' });
+      return;
+    }
+
+    let settled = false;
+    const guardTimer = window.setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve({ latitude: null, longitude: null, statusLabel: 'Timeout' });
+      }
+    }, timeoutMs + 500);
+
+    try {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(guardTimer);
+          const lat = Number(pos.coords.latitude.toFixed(6));
+          const lng = Number(pos.coords.longitude.toFixed(6));
+          resolve({
+            latitude: lat,
+            longitude: lng,
+            statusLabel: `${lat}, ${lng}`,
+          });
+        },
+        (err) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(guardTimer);
+          const label =
+            err.code === 1
+              ? 'Permission Denied'
+              : err.code === 3
+              ? 'Timeout'
+              : 'Unavailable';
+          resolve({ latitude: null, longitude: null, statusLabel: label });
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: timeoutMs,
+          maximumAge: 60000,
+        }
+      );
+    } catch {
+      if (!settled) {
+        settled = true;
+        window.clearTimeout(guardTimer);
+        resolve({ latitude: null, longitude: null, statusLabel: 'Unavailable' });
+      }
+    }
+  });
+}
+
 async function fetchJsonWithTimeout(url: string, timeoutMs = 2500): Promise<Record<string, any> | null> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
@@ -91,64 +154,29 @@ async function fetchJsonWithTimeout(url: string, timeoutMs = 2500): Promise<Reco
   }
 }
 
-export async function fetchClientIpAndLocation(): Promise<{
-  ipAddress: string;
-  location: string;
-  city: string;
-  region: string;
-  country: string;
-}> {
-  // 1. Primary: ipwho.is (HTTPS, CORS-friendly, no API key)
-  const d1 = await fetchJsonWithTimeout('https://ipwho.is/');
-  if (d1 && d1.ip && d1.success !== false) {
-    const city = String(d1.city || '').trim();
-    const region = String(d1.region || '').trim();
-    const country = String(d1.country || '').trim();
-    const loc = [city, region, country].filter(Boolean).join(', ');
-    return {
-      ipAddress: String(d1.ip),
-      location: loc || 'Unknown Location',
-      city,
-      region,
-      country,
-    };
-  }
+export async function fetchClientIpAddress(): Promise<string> {
+  const d1 = await fetchJsonWithTimeout('https://api.ipify.org?format=json');
+  if (d1?.ip) return String(d1.ip);
 
-  // 2. Fallback: ipapi.co
-  const d2 = await fetchJsonWithTimeout('https://ipapi.co/json/');
-  if (d2 && d2.ip) {
-    const city = String(d2.city || '').trim();
-    const region = String(d2.region || '').trim();
-    const country = String(d2.country_name || d2.country || '').trim();
-    const loc = [city, region, country].filter(Boolean).join(', ');
-    return {
-      ipAddress: String(d2.ip),
-      location: loc || 'Unknown Location',
-      city,
-      region,
-      country,
-    };
-  }
+  const d2 = await fetchJsonWithTimeout('https://ipwho.is/');
+  if (d2?.ip && d2.success !== false) return String(d2.ip);
 
-  // 3. IP-only fallback: api.ipify.org
-  const d3 = await fetchJsonWithTimeout('https://api.ipify.org?format=json');
-  const tz =
-    typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone || '' : '';
-  return {
-    ipAddress: d3?.ip ? String(d3.ip) : 'Unavailable',
-    location: tz ? `Timezone: ${tz}` : 'Unknown Location',
-    city: '',
-    region: '',
-    country: '',
-  };
+  const d3 = await fetchJsonWithTimeout('https://ipapi.co/json/');
+  if (d3?.ip) return String(d3.ip);
+
+  return 'Unavailable';
 }
 
 export async function recordLoginEventInDb(params: {
   user: Pick<User, 'id' | 'email' | 'user_metadata'>;
   loginMethod: string;
+  coordsPromise?: Promise<GeoCoordsResult>;
 }): Promise<LoginLog> {
   const env = parseClientEnvironment();
-  const geo = await fetchClientIpAndLocation();
+  const [ipAddress, geo] = await Promise.all([
+    fetchClientIpAddress(),
+    params.coordsPromise ?? requestBrowserCoordinates(),
+  ]);
   const nowIso = new Date().toISOString();
 
   const logEntry: LoginLog = {
@@ -156,11 +184,13 @@ export async function recordLoginEventInDb(params: {
     userId: params.user.id || '',
     userName: resolveLoginDisplayName(params.user),
     userEmail: (params.user.email || '').trim().toLowerCase(),
-    ipAddress: geo.ipAddress,
-    location: geo.location,
-    city: geo.city,
-    region: geo.region,
-    country: geo.country,
+    ipAddress,
+    location: geo.statusLabel,
+    latitude: geo.latitude,
+    longitude: geo.longitude,
+    city: '',
+    region: '',
+    country: '',
     browser: env.browser,
     os: env.os,
     deviceType: env.deviceType,
@@ -175,23 +205,39 @@ export async function recordLoginEventInDb(params: {
 
   if (isSupabaseConfigured) {
     try {
-      const { error } = await supabase.from('login_logs').insert({
+      const basePayload = {
         id: logEntry.id,
         user_id: logEntry.userId || '',
         user_name: logEntry.userName,
         user_email: logEntry.userEmail,
         ip_address: logEntry.ipAddress,
         location: logEntry.location,
-        city: logEntry.city || '',
-        region: logEntry.region || '',
-        country: logEntry.country || '',
+        city: '',
+        region: '',
+        country: '',
         browser: logEntry.browser,
         os: logEntry.os,
         device_type: logEntry.deviceType,
         user_agent: logEntry.userAgent,
         login_method: logEntry.loginMethod,
         logged_in_at: logEntry.loggedInAt,
+      };
+      let { error } = await supabase.from('login_logs').insert({
+        ...basePayload,
+        latitude: logEntry.latitude,
+        longitude: logEntry.longitude,
       });
+      // Safe fallback if latitude/longitude columns aren't added yet (location stores "lat, lng")
+      if (
+        error &&
+        (error.code === '42703' ||
+          error.code === 'PGRST204' ||
+          String(error.message || '').includes('latitude') ||
+          String(error.message || '').includes('longitude'))
+      ) {
+        const retry = await supabase.from('login_logs').insert(basePayload);
+        error = retry.error;
+      }
       if (error) {
         console.warn('[LoginLogs] Supabase insert skipped:', error.message);
       }

@@ -174,7 +174,7 @@ export const OutwardPage: React.FC = () => {
   const subtotal = computeSalesSubtotal(quantity || 0, sellingRate || 0, rateUnit);
   const taxable = Math.max(0, subtotal - (discount || 0) + (additionalCharges || 0));
   const taxAmt = gstMode === 'NONE' ? 0 : (taxable * (taxPercent || 0)) / 100;
-  const finalTotal = Math.round(taxable + taxAmt);
+  const finalTotal = Math.round((taxable + taxAmt) * 100) / 100;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

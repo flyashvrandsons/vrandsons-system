@@ -710,23 +710,38 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
     const loginLogs: LoginLog[] = loginLogsTableMissing
       ? readLocalLoginLogs()
       : (loginLogsRes.data || [])
-          .map((ll: any) => ({
-            id: ll.id,
-            userId: ll.user_id || '',
-            userName: ll.user_name || '',
-            userEmail: ll.user_email || '',
-            ipAddress: ll.ip_address || '',
-            location: ll.location || '',
-            city: ll.city || '',
-            region: ll.region || '',
-            country: ll.country || '',
-            browser: ll.browser || '',
-            os: ll.os || '',
-            deviceType: ll.device_type || 'Desktop',
-            userAgent: ll.user_agent || '',
-            loginMethod: ll.login_method || 'Password + OTP',
-            loggedInAt: ll.logged_in_at || ll.created_at || '',
-          }))
+          .map((ll: any) => {
+            let lat: number | null =
+              ll.latitude !== undefined && ll.latitude !== null ? Number(ll.latitude) : null;
+            let lng: number | null =
+              ll.longitude !== undefined && ll.longitude !== null ? Number(ll.longitude) : null;
+            if ((lat === null || lng === null) && typeof ll.location === 'string') {
+              const coordMatch = ll.location.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+              if (coordMatch) {
+                lat = Number(coordMatch[1]);
+                lng = Number(coordMatch[2]);
+              }
+            }
+            return {
+              id: ll.id,
+              userId: ll.user_id || '',
+              userName: ll.user_name || '',
+              userEmail: ll.user_email || '',
+              ipAddress: ll.ip_address || '',
+              location: ll.location || '',
+              latitude: lat,
+              longitude: lng,
+              city: ll.city || '',
+              region: ll.region || '',
+              country: ll.country || '',
+              browser: ll.browser || '',
+              os: ll.os || '',
+              deviceType: ll.device_type || 'Desktop',
+              userAgent: ll.user_agent || '',
+              loginMethod: ll.login_method || 'Password + OTP',
+              loggedInAt: ll.logged_in_at || ll.created_at || '',
+            };
+          })
           .sort((a, b) => b.loggedInAt.localeCompare(a.loggedInAt));
 
     let settingsPatch: Partial<BusinessSettings> | undefined;

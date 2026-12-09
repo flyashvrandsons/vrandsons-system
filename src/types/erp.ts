@@ -452,6 +452,8 @@ export interface LoginLog {
   userEmail: string;
   ipAddress: string;
   location: string;
+  latitude?: number | null;
+  longitude?: number | null;
   city?: string;
   region?: string;
   country?: string;

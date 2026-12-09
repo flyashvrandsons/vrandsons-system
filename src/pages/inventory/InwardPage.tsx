@@ -211,7 +211,7 @@ export const InwardPage: React.FC = () => {
   const subtotal = computePurchaseSubtotal(quantity || 0, unit, purchaseRate || 0, unit === 'KG' ? 'Per KG' : 'Per TON');
   const taxable = Math.max(0, subtotal - (discount || 0) + (freightCharges || 0));
   const taxAmt = gstMode === 'NONE' ? 0 : (taxable * (taxPercent || 0)) / 100;
-  const finalTotal = Math.round(taxable + taxAmt);
+  const finalTotal = Math.round((taxable + taxAmt) * 100) / 100;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
