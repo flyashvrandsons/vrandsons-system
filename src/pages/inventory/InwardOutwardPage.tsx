@@ -126,7 +126,7 @@ export const InwardOutwardPage: React.FC = () => {
   const [quickProdName, setQuickProdName] = useState('');
   const [quickProdCat, setQuickProdCat] = useState('Flyash Bricks');
   const [quickProdUnit, setQuickProdUnit] = useState('Bricks');
-  const [quickProdRate, setQuickProdRate] = useState<number>(8);
+  const [quickProdRate, setQuickProdRate] = useState<number>(0);
   const [quickProdStock, setQuickProdStock] = useState<number>(5000);
 
   const [quickCustAddrOpen, setQuickCustAddrOpen] = useState(false);
@@ -163,7 +163,7 @@ export const InwardOutwardPage: React.FC = () => {
   const [outDeliveryAddressId, setOutDeliveryAddressId] = useState<string>('');
   const [outProductId, setOutProductId] = useState('');
   const [outQuantity, setOutQuantity] = useState<number>(0);
-  const [outSellingRate, setOutSellingRate] = useState<number>(8);
+  const [outSellingRate, setOutSellingRate] = useState<number>(0);
   const [outRateUnit, setOutRateUnit] = useState<SalesRateUnit>('Per Brick');
   const [outDiscount, setOutDiscount] = useState<number>(0);
   const [outAdditionalCharges, setOutAdditionalCharges] = useState<number>(0);
@@ -296,7 +296,7 @@ export const InwardOutwardPage: React.FC = () => {
     setOutDeliveryAddressId('');
     setOutProductId(defaultProd?.id || '');
     setOutQuantity(1000);
-    setOutSellingRate(defaultProd?.defaultSellingRate || 8);
+    setOutSellingRate(defaultProd?.defaultSellingRate ?? 0);
     setOutRateUnit(defaultProd?.defaultRateUnit || 'Per Brick');
     setOutDiscount(0);
     setOutAdditionalCharges(0);
@@ -355,7 +355,7 @@ export const InwardOutwardPage: React.FC = () => {
 
   const loadOutwardDraft = (): boolean => {
     try {
-      const raw = localStorage.getItem('ankur_draft_outward_v1');
+      const raw = localStorage.getItem('ankur_draft_outward_v2');
       if (raw) {
         const d = JSON.parse(raw);
         if (d.outDate) setOutDate(d.outDate);
@@ -479,7 +479,7 @@ export const InwardOutwardPage: React.FC = () => {
       outInitialPaymentRef,
     };
     try {
-      localStorage.setItem('ankur_draft_outward_v1', JSON.stringify(draft));
+      localStorage.setItem('ankur_draft_outward_v2', JSON.stringify(draft));
     } catch {
       // ignore
     }
@@ -662,7 +662,7 @@ export const InwardOutwardPage: React.FC = () => {
       : createOutwardAndInvoice(payload);
     if (ok) {
       if (!editingOutward) {
-        localStorage.removeItem('ankur_draft_outward_v1');
+        localStorage.removeItem('ankur_draft_outward_v2');
         resetOutwardToDefaults();
       }
       setModalOpen(false);
@@ -1389,6 +1389,7 @@ export const InwardOutwardPage: React.FC = () => {
                       step="0.01"
                       value={outSellingRate || ''}
                       onChange={(e) => setOutSellingRate(Number(e.target.value))}
+                      placeholder="0"
                       className="w-24 px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl font-semibold"
                     />
                     <select
@@ -1600,7 +1601,7 @@ export const InwardOutwardPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      localStorage.removeItem('ankur_draft_outward_v1');
+                      localStorage.removeItem('ankur_draft_outward_v2');
                       resetOutwardToDefaults();
                     }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-xl transition-colors border border-rose-200"

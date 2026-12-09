@@ -21,7 +21,7 @@ export const ProductsPage: React.FC = () => {
   const [description, setDescription] = useState('');
   const [unit, setUnit] = useState('PCS');
   const [openingStock, setOpeningStock] = useState(0);
-  const [defaultRate, setDefaultRate] = useState(8);
+  const [defaultRate, setDefaultRate] = useState(0);
   const [rateUnit, setRateUnit] = useState<SalesRateUnit>('Per Brick');
   const [status, setStatus] = useState<StatusType>('Active');
 
@@ -45,7 +45,7 @@ export const ProductsPage: React.FC = () => {
     setDescription('');
     setUnit('PCS');
     setOpeningStock(0);
-    setDefaultRate(8);
+    setDefaultRate(0);
     setRateUnit('Per Brick');
     setStatus('Active');
     setModalOpen(true);

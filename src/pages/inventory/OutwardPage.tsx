@@ -51,7 +51,7 @@ export const OutwardPage: React.FC = () => {
   const [quickProdName, setQuickProdName] = useState('');
   const [quickProdCat, setQuickProdCat] = useState('Flyash Bricks');
   const [quickProdUnit, setQuickProdUnit] = useState('Bricks');
-  const [quickProdRate, setQuickProdRate] = useState<number>(8);
+  const [quickProdRate, setQuickProdRate] = useState<number>(0);
   const [quickProdStock, setQuickProdStock] = useState<number>(5000);
 
   const customers = useMemo(
@@ -111,7 +111,7 @@ export const OutwardPage: React.FC = () => {
     }
     setProductId(firstProd?.id || '');
     setQuantity(5000);
-    setSellingRate(firstProd?.defaultSellingRate || 8);
+    setSellingRate(firstProd?.defaultSellingRate ?? 0);
     setRateUnit(firstProd?.defaultRateUnit || 'Per Brick');
     setDiscount(0);
     setAdditionalCharges(0);

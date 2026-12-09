@@ -19,6 +19,8 @@ import {
   ResponsiveContainer,
   BarChart,
   Bar,
+  ComposedChart,
+  Line,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -26,7 +28,11 @@ import {
   Legend,
 } from 'recharts';
 import { useERP } from '../context/ERPContext';
-import { getDashboardMetrics, getPartyFinancialSummary } from '../utils/calculations';
+import {
+  getDashboardMetrics,
+  getMonthlyLabourCostSeries,
+  getPartyFinancialSummary,
+} from '../utils/calculations';
 import { exportToCSV, formatDate, formatINR, formatNumber, formatWeight, getTodayISO } from '../utils/format';
 import { StatCard } from '../components/ui/StatCard';
 
@@ -34,6 +40,11 @@ export const DashboardPage: React.FC = () => {
   const { state } = useERP();
   const navigate = useNavigate();
   const metrics = useMemo(() => getDashboardMetrics(state), [state]);
+  const labourCostSeries = useMemo(() => getMonthlyLabourCostSeries(state), [state]);
+  const latestLabourCost = useMemo(() => {
+    const withData = labourCostSeries.filter((m) => m.bricksProduced > 0 && m.labourPaid > 0);
+    return withData[withData.length - 1] || labourCostSeries[labourCostSeries.length - 1] || null;
+  }, [labourCostSeries]);
 
   // Monthly aggregation across Aug, Sep, Oct, Nov (or dynamic sorted YYYY-MM keys)
   const monthlySeries = useMemo(() => {
@@ -197,8 +208,8 @@ export const DashboardPage: React.FC = () => {
         </div>
       </div>
 
-      {/* 12 Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
+      {/* 12 Summary Cards — 3 rows x 4 columns */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <StatCard
           title="1. Raw Material Received"
           value={formatWeight(metrics.totalRawMaterialReceivedKg)}
@@ -403,6 +414,111 @@ export const DashboardPage: React.FC = () => {
               </BarChart>
             </ResponsiveContainer>
           </div>
+        </div>
+
+        {/* Chart 7: Monthly Labour Cost Per Brick */}
+        <div className="lg:col-span-2 bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                7. Monthly Labour Cost Per Brick (₹ / Brick)
+              </h3>
+              <p className="text-xs text-slate-500">
+                Monthly labour payout compared with bricks manufactured in each month
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {latestLabourCost && latestLabourCost.bricksProduced > 0 && (
+                <span className="px-2.5 py-1 rounded-full text-xs font-extrabold bg-orange-50 text-[#c85600] border border-orange-200 tabular-nums">
+                  {latestLabourCost.label}: ₹{latestLabourCost.costPerBrick.toFixed(2)} / brick
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => navigate('/labour')}
+                className="px-3 py-1 rounded-xl text-xs font-bold bg-[#00254f] text-white hover:bg-[#001d3f]"
+              >
+                Manage Labour →
+              </button>
+            </div>
+          </div>
+
+          {labourCostSeries.length === 0 ? (
+            <div className="h-56 flex flex-col items-center justify-center text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">
+              <p className="text-xs font-semibold text-slate-600">
+                No monthly labour payments or production batches recorded yet.
+              </p>
+              <button
+                type="button"
+                onClick={() => navigate('/labour?new=monthly')}
+                className="mt-2 px-3 py-1.5 rounded-xl bg-[#00254f] text-white text-xs font-bold"
+              >
+                + Add Monthly Labour Payment
+              </button>
+            </div>
+          ) : (
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart data={labourCostSeries}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                  <YAxis
+                    yAxisId="cost"
+                    tick={{ fontSize: 11 }}
+                    tickFormatter={(v) => `₹${v}`}
+                  />
+                  <YAxis
+                    yAxisId="paid"
+                    orientation="right"
+                    tick={{ fontSize: 11 }}
+                    tickFormatter={(v) =>
+                      v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : v >= 1000 ? `₹${Math.round(v / 1000)}k` : `₹${v}`
+                    }
+                  />
+                  <Tooltip
+                    content={({ active, payload }) => {
+                      if (!active || !payload || !payload.length) return null;
+                      const row = payload[0].payload as (typeof labourCostSeries)[number];
+                      return (
+                        <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-lg text-xs space-y-1">
+                          <p className="font-extrabold text-slate-900">{row.fullLabel}</p>
+                          <p className="font-bold text-[#fe7702]">
+                            Cost / Brick: {row.bricksProduced > 0 ? `₹${row.costPerBrick.toFixed(2)}` : 'No bricks'}
+                          </p>
+                          <p className="text-[#00254f] font-semibold">
+                            Labour Paid: {formatINR(row.labourPaid)}
+                          </p>
+                          <p className="text-emerald-700 font-semibold">
+                            Bricks Manufactured: {formatNumber(row.bricksProduced)} PCS
+                          </p>
+                        </div>
+                      );
+                    }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar
+                    yAxisId="paid"
+                    dataKey="labourPaid"
+                    name="Monthly Labour Paid (₹)"
+                    fill="#00254f"
+                    fillOpacity={0.22}
+                    radius={[6, 6, 0, 0]}
+                    barSize={38}
+                  />
+                  <Line
+                    yAxisId="cost"
+                    type="monotone"
+                    dataKey="costPerBrick"
+                    name="Cost Per Brick (₹)"
+                    stroke="#fe7702"
+                    strokeWidth={3}
+                    dot={{ r: 5, fill: '#fe7702', strokeWidth: 2, stroke: '#ffffff' }}
+                    activeDot={{ r: 7 }}
+                  />
+                </ComposedChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </div>
       </div>
 

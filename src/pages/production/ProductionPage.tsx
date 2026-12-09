@@ -20,7 +20,7 @@ export const ProductionPage: React.FC = () => {
   const [quickProdName, setQuickProdName] = useState('');
   const [quickProdCat, setQuickProdCat] = useState('Flyash Bricks');
   const [quickProdUnit, setQuickProdUnit] = useState('Bricks');
-  const [quickProdRate, setQuickProdRate] = useState<number>(8);
+  const [quickProdRate, setQuickProdRate] = useState<number>(0);
 
   const [date, setDate] = useState(getTodayISO());
   const [batchNumber, setBatchNumber] = useState(
@@ -274,7 +274,7 @@ export const ProductionPage: React.FC = () => {
                     unit: quickProdUnit,
                     openingStock: 0,
                     minStock: 0,
-                    defaultSellingRate: Number(quickProdRate) || 8,
+                    defaultSellingRate: Number(quickProdRate) || 0,
                     defaultRateUnit: rUnit as any,
                     status: 'Active',
                   });

@@ -2158,7 +2158,34 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: generateId('ltx'),
       financialYear: getFinancialYear(effectiveDate),
     };
-    setState((prev) => ({ ...prev, labourTransactions: [tx, ...(prev.labourTransactions || [])] }));
+    const needsTeamRecord =
+      tx.labourId === 'lbr_monthly_team' &&
+      !(state.labours || []).some((l) => l.id === 'lbr_monthly_team');
+    const teamLabour: Labour | null = needsTeamRecord
+      ? {
+          id: 'lbr_monthly_team',
+          labourCode: 'TEAM',
+          name: 'All Labours (Monthly)',
+          mobile: '',
+          role: 'All Workers',
+          dailyWage: 0,
+          status: 'Active',
+          remarks: 'Combined monthly labour payout',
+        }
+      : null;
+
+    setState((prev) => ({
+      ...prev,
+      labours:
+        teamLabour && !(prev.labours || []).some((l) => l.id === teamLabour.id)
+          ? [...(prev.labours || []), teamLabour]
+          : prev.labours,
+      labourTransactions: [tx, ...(prev.labourTransactions || [])],
+    }));
+
+    if (teamLabour) {
+      void trackWrite(upsertLabourInSupabase(teamLabour));
+    }
     void trackWrite(upsertLabourTransactionInSupabase(tx)).then((ok) => {
       if (!ok && isSupabaseConfigured) {
         setState((prev) => ({
@@ -2167,7 +2194,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }));
       }
     });
-    addToast({ type: 'success', title: 'Labour entry saved' });
+    addToast({ type: 'success', title: 'Monthly labour payment saved' });
     return true;
   };
 
@@ -2179,6 +2206,25 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         description: 'Run supabase_labour_migration.sql in Supabase SQL Editor first.',
       });
       return false;
+    }
+    const needsTeamRecord =
+      data.labourId === 'lbr_monthly_team' &&
+      !(state.labours || []).some((l) => l.id === 'lbr_monthly_team');
+    const teamLabour: Labour | null = needsTeamRecord
+      ? {
+          id: 'lbr_monthly_team',
+          labourCode: 'TEAM',
+          name: 'All Labours (Monthly)',
+          mobile: '',
+          role: 'All Workers',
+          dailyWage: 0,
+          status: 'Active',
+          remarks: 'Combined monthly labour payout',
+        }
+      : null;
+
+    if (teamLabour) {
+      void trackWrite(upsertLabourInSupabase(teamLabour));
     }
     setState((prev) => {
       const updated = (prev.labourTransactions || []).map((t) =>
@@ -2192,9 +2238,16 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
       const target = updated.find((t) => t.id === id);
       if (target) void trackWrite(upsertLabourTransactionInSupabase(target));
-      return { ...prev, labourTransactions: updated };
+      return {
+        ...prev,
+        labours:
+          teamLabour && !(prev.labours || []).some((l) => l.id === teamLabour.id)
+            ? [...(prev.labours || []), teamLabour]
+            : prev.labours,
+        labourTransactions: updated,
+      };
     });
-    addToast({ type: 'success', title: 'Labour entry updated' });
+    addToast({ type: 'success', title: 'Labour payment updated' });
     return true;
   };
 

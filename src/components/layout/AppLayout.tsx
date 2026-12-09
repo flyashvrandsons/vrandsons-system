@@ -815,7 +815,7 @@ export const AppLayout: React.FC = () => {
                       { label: 'Add Customer / Supplier', to: '/parties?new=1', icon: <Users className="w-4 h-4 text-violet-600" /> },
                       { label: 'Add Vehicle', to: '/vehicles?new=1', icon: <Truck className="w-4 h-4 text-slate-700" /> },
                       { label: 'Add Machine / Cost', to: '/machinery?new=machine', icon: <Wrench className="w-4 h-4 text-[#fe7702]" /> },
-                      { label: 'Add Labour / Upaad', to: '/labour?new=upaad', icon: <HardHat className="w-4 h-4 text-amber-600" /> },
+                      { label: 'Add Monthly Labour Pay', to: '/labour?new=monthly', icon: <HardHat className="w-4 h-4 text-amber-600" /> },
                     ].map((item) => (
                       <button
                         key={item.label}

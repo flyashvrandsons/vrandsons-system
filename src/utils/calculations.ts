@@ -795,6 +795,103 @@ export function getDashboardMetrics(state: ERPState): DashboardMetrics {
   };
 }
 
+export const TEAM_LABOUR_ID = 'lbr_monthly_team';
+
+export interface MonthlyLabourCostRow {
+  monthKey: string; // 'YYYY-MM'
+  label: string; // 'Nov 26'
+  fullLabel: string; // 'November 2026'
+  labourPaid: number;
+  bricksProduced: number;
+  productionBatches: number;
+  costPerBrick: number;
+  paymentCount: number;
+}
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const FULL_MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+export function formatMonthKeyLabel(monthKey: string, full = false): string {
+  const [y, m] = monthKey.split('-');
+  const idx = Math.max(0, Math.min(11, Number(m) - 1));
+  if (!y || Number.isNaN(idx)) return monthKey;
+  return full ? `${FULL_MONTHS[idx]} ${y}` : `${SHORT_MONTHS[idx]} ${y.slice(2)}`;
+}
+
+/** Aggregate monthly labour payouts (`DAILY_PAY`) alongside bricks manufactured & cost per brick. */
+export function getMonthlyLabourCostSeries(state: ERPState): MonthlyLabourCostRow[] {
+  const map = new Map<
+    string,
+    {
+      monthKey: string;
+      labourPaid: number;
+      bricksProduced: number;
+      productionBatches: number;
+      paymentCount: number;
+    }
+  >();
+
+  const ensure = (isoDate: string) => {
+    const k = (isoDate || '').slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(k)) return null;
+    if (!map.has(k)) {
+      map.set(k, {
+        monthKey: k,
+        labourPaid: 0,
+        bricksProduced: 0,
+        productionBatches: 0,
+        paymentCount: 0,
+      });
+    }
+    return map.get(k)!;
+  };
+
+  for (const p of state.productionTransactions || []) {
+    const row = ensure(p.date);
+    if (!row) continue;
+    row.bricksProduced += Number(p.netGoodBricks) || 0;
+    row.productionBatches += 1;
+  }
+
+  for (const t of state.labourTransactions || []) {
+    if (t.entryType !== 'DAILY_PAY') continue;
+    const row = ensure(t.date);
+    if (!row) continue;
+    row.labourPaid += Number(t.amount) || 0;
+    row.paymentCount += 1;
+  }
+
+  return Array.from(map.values())
+    .sort((a, b) => a.monthKey.localeCompare(b.monthKey))
+    .map((r) => {
+      const labourPaid = round2(r.labourPaid);
+      const costPerBrick = r.bricksProduced > 0 ? round2(labourPaid / r.bricksProduced) : 0;
+      return {
+        monthKey: r.monthKey,
+        label: formatMonthKeyLabel(r.monthKey, false),
+        fullLabel: formatMonthKeyLabel(r.monthKey, true),
+        labourPaid,
+        bricksProduced: r.bricksProduced,
+        productionBatches: r.productionBatches,
+        costPerBrick,
+        paymentCount: r.paymentCount,
+      };
+    });
+}
+
 export interface LabourStats {
   totalDailyPaid: number;
   totalUdharTaken: number;
@@ -802,15 +899,15 @@ export interface LabourStats {
   udharBalance: number;
   todayDailyPaid: number;
   txCount: number;
+  monthlyTxCount: number;
 }
 
 export function getLabourStats(state: ERPState, labourId: string, todayISO?: string): LabourStats {
   const today = todayISO || new Date().toISOString().slice(0, 10);
   const txs = (state.labourTransactions || []).filter((t) => t.labourId === labourId);
 
-  const totalDailyPaid = round2(
-    txs.filter((t) => t.entryType === 'DAILY_PAY').reduce((s, t) => s + (t.amount || 0), 0)
-  );
+  const monthlyTxs = txs.filter((t) => t.entryType === 'DAILY_PAY');
+  const totalDailyPaid = round2(monthlyTxs.reduce((s, t) => s + (t.amount || 0), 0));
   const totalUdharTaken = round2(
     txs.filter((t) => t.entryType === 'UDHAR_GIVEN').reduce((s, t) => s + (t.amount || 0), 0)
   );
@@ -819,8 +916,8 @@ export function getLabourStats(state: ERPState, labourId: string, todayISO?: str
   );
   const udharBalance = round2(totalUdharTaken - totalUdharRepaid);
   const todayDailyPaid = round2(
-    txs
-      .filter((t) => t.entryType === 'DAILY_PAY' && t.date === today)
+    monthlyTxs
+      .filter((t) => t.date === today)
       .reduce((s, t) => s + (t.amount || 0), 0)
   );
 
@@ -831,5 +928,6 @@ export function getLabourStats(state: ERPState, labourId: string, todayISO?: str
     udharBalance,
     todayDailyPaid,
     txCount: txs.length,
+    monthlyTxCount: monthlyTxs.length,
   };
 }
