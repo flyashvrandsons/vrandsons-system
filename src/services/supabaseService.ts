@@ -311,18 +311,23 @@ export async function loadERPStateFromSupabase(): Promise<RemoteLoadResult | nul
       description: pr.remarks || '',
     }));
 
-    const vehicles: Vehicle[] = (vehiclesRes.data || []).map((v: any) => ({
-      id: v.id,
-      vehicleCode: v.vehicle_code,
-      vehicleName: v.vehicle_number,
-      vehicleNumber: v.vehicle_number,
-      owner: v.owner_name || 'Self',
-      type: v.vehicle_type === 'OWN' ? 'Own' : 'Hired',
-      purchaseCost: 0,
-      additionalCost: 0,
-      remarks: v.remarks || '',
-      status: v.is_active ? 'Active' : 'Inactive',
-    }));
+    const vehicles: Vehicle[] = (vehiclesRes.data || []).map((v: any) => {
+      const rawNum = String(v.vehicle_number || '');
+      const vehicleNumber = rawNum.startsWith('UNREG-') ? '' : rawNum;
+      const vehicleName = String(v.driver_name || '').trim() || vehicleNumber || v.vehicle_code;
+      return {
+        id: v.id,
+        vehicleCode: v.vehicle_code,
+        vehicleName,
+        vehicleNumber,
+        owner: v.owner_name || 'Self',
+        type: v.vehicle_type === 'OWN' ? 'Own' : 'Hired',
+        purchaseCost: 0,
+        additionalCost: 0,
+        remarks: v.remarks || '',
+        status: v.is_active ? 'Active' : 'Inactive',
+      };
+    });
 
     // Build maps to cross-link inwardTransactions <-> purchaseBills cleanly
     const billsRaw = billsRes.data || [];
@@ -1031,13 +1036,15 @@ export function upsertVehicleInSupabase(v: Vehicle): Promise<boolean> {
   if (!isSupabaseConfigured) return Promise.resolve(false);
   return queueDbWrite(async () => {
     try {
+      const cleanNumber = (v.vehicleNumber || '').trim().toUpperCase();
       const { error } = await supabase.from('vehicles').upsert({
         id: v.id,
         vehicle_code: v.vehicleCode,
-        vehicle_number: v.vehicleNumber,
+        vehicle_number: cleanNumber || `UNREG-${v.vehicleCode}`,
         vehicle_type: v.type === 'Own' ? 'OWN' : 'MARKET',
         capacity_tons: 0,
         owner_name: v.owner || '',
+        driver_name: (v.vehicleName || '').trim(),
         is_active: v.status === 'Active',
         remarks: v.remarks || '',
       });

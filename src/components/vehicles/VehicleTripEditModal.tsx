@@ -518,7 +518,7 @@ export const VehicleTripEditModal: React.FC<VehicleTripEditModalProps> = ({
                   .filter((v) => v.type === inwVehicleType)
                   .map((v) => (
                     <option key={v.id} value={v.id}>
-                      {v.vehicleName} ({v.vehicleNumber})
+                      {v.vehicleName || v.vehicleNumber || v.vehicleCode}
                     </option>
                   ))}
                 {inwVehicleId &&
@@ -527,7 +527,7 @@ export const VehicleTripEditModal: React.FC<VehicleTripEditModalProps> = ({
                     const fallback = state.vehicles.find((v) => v.id === inwVehicleId);
                     return fallback ? (
                       <option value={fallback.id}>
-                        {fallback.vehicleName} ({fallback.vehicleNumber})
+                        {fallback.vehicleName || fallback.vehicleNumber || fallback.vehicleCode}
                       </option>
                     ) : null;
                   })()}
@@ -902,7 +902,7 @@ export const VehicleTripEditModal: React.FC<VehicleTripEditModalProps> = ({
                   .filter((v) => v.type === outVehicleType)
                   .map((v) => (
                     <option key={v.id} value={v.id}>
-                      {v.vehicleName} ({v.vehicleNumber})
+                      {v.vehicleName || v.vehicleNumber || v.vehicleCode}
                     </option>
                   ))}
                 {outVehicleId &&
@@ -911,7 +911,7 @@ export const VehicleTripEditModal: React.FC<VehicleTripEditModalProps> = ({
                     const fallback = state.vehicles.find((v) => v.id === outVehicleId);
                     return fallback ? (
                       <option value={fallback.id}>
-                        {fallback.vehicleName} ({fallback.vehicleNumber})
+                        {fallback.vehicleName || fallback.vehicleNumber || fallback.vehicleCode}
                       </option>
                     ) : null;
                   })()}

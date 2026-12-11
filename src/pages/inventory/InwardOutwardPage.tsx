@@ -1549,7 +1549,20 @@ export const InwardOutwardPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Registered Vehicle</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] font-semibold text-slate-600">Registered Vehicle</label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuickVehType(outVehicleType);
+                        setQuickVehOwner(outVehicleType === 'Own' ? state.settings.businessName : '');
+                        setQuickVehOpen((v) => !v);
+                      }}
+                      className="text-[11px] font-bold text-blue-600 hover:text-blue-700"
+                    >
+                      {quickVehOpen ? 'Close' : '+ Add Vehicle'}
+                    </button>
+                  </div>
                   <select
                     value={outVehicleId}
                     onChange={(e) => {
@@ -1568,7 +1581,7 @@ export const InwardOutwardPage: React.FC = () => {
                       .filter((v) => v.type === outVehicleType)
                       .map((v) => (
                         <option key={v.id} value={v.id}>
-                          {v.vehicleName} ({v.vehicleNumber})
+                          {v.vehicleName || v.vehicleNumber || v.vehicleCode}
                         </option>
                       ))}
                   </select>
@@ -1584,6 +1597,78 @@ export const InwardOutwardPage: React.FC = () => {
                   />
                 </div>
               </div>
+
+              {/* Quick Add Registered Vehicle Drawer */}
+              {quickVehOpen && (
+                <div className="p-2.5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[11px] font-bold text-blue-900">+ Quick Add Registered Vehicle</p>
+                    <button
+                      type="button"
+                      onClick={() => setQuickVehOpen(false)}
+                      className="text-xs text-slate-400 hover:text-slate-600 font-bold"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                    <input
+                      value={quickVehName}
+                      onChange={(e) => setQuickVehName(e.target.value)}
+                      placeholder="Vehicle Name (e.g. Tata Hyva)"
+                      className="sm:col-span-2 px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-xl font-medium"
+                      autoFocus
+                    />
+                    <input
+                      value={quickVehNum}
+                      onChange={(e) => setQuickVehNum(e.target.value.toUpperCase())}
+                      placeholder="Vehicle No (GJ-16-XX-0000)"
+                      className="px-2.5 py-1.5 text-xs bg-white border border-blue-200 rounded-xl uppercase font-mono font-bold"
+                    />
+                    <select
+                      value={quickVehType}
+                      onChange={(e) => setQuickVehType(e.target.value as VehicleType)}
+                      className="px-2 py-1.5 text-xs bg-white border border-blue-200 rounded-xl"
+                    >
+                      <option value="Own">Own Vehicle</option>
+                      <option value="Hired">Hired Vehicle</option>
+                    </select>
+                    <div className="flex gap-1.5">
+                      <input
+                        value={quickVehOwner}
+                        onChange={(e) => setQuickVehOwner(e.target.value)}
+                        placeholder="Owner (Opt.)"
+                        className="flex-1 min-w-0 px-2 py-1.5 text-xs bg-white border border-blue-200 rounded-xl"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const num = quickVehNum.trim().toUpperCase();
+                          const name = quickVehName.trim();
+                          const created = addVehicle({
+                            vehicleName: name,
+                            vehicleNumber: num,
+                            owner: quickVehOwner.trim() || state.settings.businessName,
+                            type: quickVehType,
+                            purchaseCost: 0,
+                            additionalCost: 0,
+                            status: 'Active',
+                          });
+                          setOutVehicleType(created.type);
+                          setOutVehicleId(created.id);
+                          setOutVehicleNumber(created.vehicleNumber);
+                          setQuickVehName('');
+                          setQuickVehNum('');
+                          setQuickVehOpen(false);
+                        }}
+                        className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl whitespace-nowrap"
+                      >
+                        Save
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Row 4: Remarks */}
               <div>

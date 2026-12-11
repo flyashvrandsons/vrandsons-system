@@ -769,13 +769,13 @@ export const OutwardPage: React.FC = () => {
                 {state.vehicles
                   .filter((v) => v.type === vehicleType)
                   .map((v) => (
-                    <option key={v.id} value={v.id}>{v.vehicleNumber} ({v.vehicleName})</option>
+                    <option key={v.id} value={v.id}>{v.vehicleName || v.vehicleNumber || v.vehicleCode}</option>
                   ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Vehicle Number *</label>
-              <input required value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl uppercase" />
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Vehicle Number</label>
+              <input value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl uppercase" />
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Driver Name</label>
@@ -817,7 +817,6 @@ export const OutwardPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      if (!quickVehName.trim() || !quickVehNum.trim()) return;
                       const created = addVehicle({
                         vehicleName: quickVehName.trim(),
                         vehicleNumber: quickVehNum.trim().toUpperCase(),

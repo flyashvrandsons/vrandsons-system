@@ -60,29 +60,20 @@ export const VehiclesPage: React.FC = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!vehicleName.trim() || !vehicleNumber.trim()) return;
+    const payload = {
+      vehicleName: vehicleName.trim(),
+      vehicleNumber: vehicleNumber.trim().toUpperCase(),
+      owner: owner.trim(),
+      type,
+      purchaseCost: Number(purchaseCost) || 0,
+      additionalCost: Number(additionalCost) || 0,
+      remarks: remarks.trim() || undefined,
+      status,
+    };
     if (editing) {
-      updateVehicle(editing.id, {
-        vehicleName: vehicleName.trim(),
-        vehicleNumber: vehicleNumber.trim().toUpperCase(),
-        owner: owner.trim(),
-        type,
-        purchaseCost: Number(purchaseCost) || 0,
-        additionalCost: Number(additionalCost) || 0,
-        remarks: remarks.trim() || undefined,
-        status,
-      });
+      updateVehicle(editing.id, payload);
     } else {
-      addVehicle({
-        vehicleName: vehicleName.trim(),
-        vehicleNumber: vehicleNumber.trim().toUpperCase(),
-        owner: owner.trim(),
-        type,
-        purchaseCost: Number(purchaseCost) || 0,
-        additionalCost: Number(additionalCost) || 0,
-        remarks: remarks.trim() || undefined,
-        status,
-      });
+      addVehicle(payload);
     }
     setModalOpen(false);
   };
@@ -101,8 +92,8 @@ export const VehiclesPage: React.FC = () => {
       sortValue: (r) => r.vehicle.vehicleNumber,
       render: (r) => (
         <div>
-          <p className="font-bold text-slate-900">{r.vehicle.vehicleNumber}</p>
-          <p className="text-xs text-slate-500">{r.vehicle.vehicleName} • {r.vehicle.owner}</p>
+          <p className="font-bold text-slate-900">{r.vehicle.vehicleNumber || r.vehicle.vehicleName || r.vehicle.vehicleCode}</p>
+          <p className="text-xs text-slate-500">{r.vehicle.vehicleName || '-'} • {r.vehicle.owner || '-'}</p>
         </div>
       ),
     },
@@ -197,12 +188,12 @@ export const VehiclesPage: React.FC = () => {
         <form onSubmit={handleSubmit} className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Vehicle Name *</label>
-              <input required value={vehicleName} onChange={(e) => setVehicleName(e.target.value)} placeholder="e.g. Tata Prima Hyva" className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Vehicle Name</label>
+              <input value={vehicleName} onChange={(e) => setVehicleName(e.target.value)} placeholder="e.g. Tata Prima Hyva" className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Vehicle Number *</label>
-              <input required value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())} placeholder="GJ-16-AV-4821" className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl uppercase" />
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Vehicle Number</label>
+              <input value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())} placeholder="GJ-16-AV-4821" className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl uppercase" />
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Type</label>
